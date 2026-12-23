@@ -53,6 +53,17 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     onSyncState({ currentStep, unitRate, baseUnit });
   }, [currentStep, unitRate, baseUnit, onSyncState]);
 
+  // A result only holds for the exact inputs it was calculated from. As soon as
+  // the rate, unit or entered value changes, drop it so an old answer can never
+  // be read against a new rate.
+  useEffect(() => {
+    setQuantityResult('');
+  }, [unitRate, baseUnit, calcPrice]);
+
+  useEffect(() => {
+    setPriceResult('');
+  }, [unitRate, baseUnit, calcQuantity, calcUnit]);
+
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -70,6 +81,13 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     triggerHaptic('light');
     setSelectedCategory(category);
     setCurrentStep('base-rate');
+    
+    // Start clean: the unit goes back to kg/l below, so keeping the old numbers
+    // would silently turn "42 per 1000 g" into "42 per 1000 kg".
+    setBasePrice('');
+    setBaseQuantity('');
+    setCalcPrice('');
+    setCalcQuantity('');
     
     if (category === 'weight') {
       triggerRobotAnimation('weight-mode');
@@ -100,7 +118,9 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
 
   const setBaseRate = () => {
     const price = parseFloat(basePrice);
-    const quantity = parseFloat(baseQuantity);
+    // The empty box shows a "1", so an empty quantity means 1.
+    const quantityText = baseQuantity === '' ? '1' : baseQuantity;
+    const quantity = parseFloat(quantityText);
     
     if (!price || !quantity || price <= 0 || quantity <= 0 || isNaN(price) || isNaN(quantity)) {
       showCustomNotification('Please enter valid positive numbers for both price and quantity');
@@ -108,8 +128,15 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     }
     
     const rate = price / quantity;
+    setBaseQuantity(quantityText);
     setUnitRate(rate);
     setCurrentStep('calculator');
+
+    // Replace the previous calculation's message, which quoted the old rate.
+    updateSystemMessage(`
+      🤖 Rate set: ₹${price} for ${quantity} ${baseUnit}.<br />
+      <span class="text-accent font-bold">Now choose what you want to calculate</span>
+    `);
 
     playRetroSound('success');
     triggerHaptic('medium');
@@ -319,21 +346,6 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
                           >
                             l (liter)
                           </button>
-                          <button
-                            onClick={() => {
-                              setBaseUnit('gallon');
-                              setIsDropdownOpen(false);
-                              triggerRobotAnimation('nodding');
-                              setTimeout(() => updateSystemMessage(`
-                                  <div class="mb-1">🤖 Great! Gallons selected.</div>
-                                  <div class="mb-1">Perfect for fuel tanks and water storage!</div>
-                                  <div>Nice selection for large volumes!</div>
-                              `), 300);
-                            }}
-                            className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${baseUnit === 'gallon' ? 'bg-primary/30' : ''}`}
-                          >
-                            gallon
-                          </button>
                         </>
                       )}
                     </div>
@@ -474,88 +486,50 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
                       if (calcPrice && unitRate) {
                         const quantity = parseFloat(calcPrice) / unitRate;
                         
-                        // Auto-convert to appropriate unit
+                        // Answer in the unit the user picked. Only g/ml step up to
+                        // kg/l, and amounts below 1 step down, so 119 kg stays
+                        // "119 kg" and 8.33 l stays "8.33 l".
                         let displayQuantity = quantity;
                         let displayUnit = baseUnit;
                         
                         if (selectedCategory === 'weight') {
-                          // Weight conversions - both directions
                           if (baseUnit === 'g') {
-                            if (quantity >= 1000000) {
-                              displayQuantity = quantity / 1000000;
-                              displayUnit = 'ton';
-                            } else if (quantity >= 100000) {
-                              displayQuantity = quantity / 100000;
-                              displayUnit = 'quintal';
-                            } else if (quantity >= 1000) {
+                            if (quantity >= 1000) {
                               displayQuantity = quantity / 1000;
                               displayUnit = 'kg';
                             }
                           } else if (baseUnit === 'kg') {
-                            if (quantity >= 1000) {
-                              displayQuantity = quantity / 1000;
-                              displayUnit = 'ton';
-                            } else if (quantity >= 100) {
-                              displayQuantity = quantity / 100;
-                              displayUnit = 'quintal';
-                            } else if (quantity < 1) {
+                            if (quantity < 1) {
                               displayQuantity = quantity * 1000;
                               displayUnit = 'g';
                             }
                           } else if (baseUnit === 'quintal') {
-                            if (quantity >= 10) {
-                              displayQuantity = quantity / 10;
-                              displayUnit = 'ton';
+                            if (quantity < 0.01) {
+                              displayQuantity = quantity * 100000;
+                              displayUnit = 'g';
                             } else if (quantity < 1) {
-                              if (quantity * 100 >= 1) {
-                                displayQuantity = quantity * 100;
-                                displayUnit = 'kg';
-                              } else {
-                                displayQuantity = quantity * 100000;
-                                displayUnit = 'g';
-                              }
+                              displayQuantity = quantity * 100;
+                              displayUnit = 'kg';
                             }
                           } else if (baseUnit === 'ton') {
-                            if (quantity < 1) {
-                              if (quantity * 1000 >= 1) {
-                                displayQuantity = quantity * 1000;
-                                displayUnit = 'kg';
-                              } else if (quantity * 10 >= 1) {
-                                displayQuantity = quantity * 10;
-                                displayUnit = 'quintal';
-                              } else {
-                                displayQuantity = quantity * 1000000;
-                                displayUnit = 'g';
-                              }
+                            if (quantity < 0.001) {
+                              displayQuantity = quantity * 1000000;
+                              displayUnit = 'g';
+                            } else if (quantity < 1) {
+                              displayQuantity = quantity * 1000;
+                              displayUnit = 'kg';
                             }
                           }
                         } else if (selectedCategory === 'volume') {
-                          // Volume conversions - both directions
                           if (baseUnit === 'ml') {
-                            if (quantity >= 3785.41) {
-                              displayQuantity = quantity / 3785.41;
-                              displayUnit = 'gallon';
-                            } else if (quantity >= 1000) {
+                            if (quantity >= 1000) {
                               displayQuantity = quantity / 1000;
                               displayUnit = 'l';
                             }
                           } else if (baseUnit === 'l') {
-                            if (quantity >= 3.785) {
-                              displayQuantity = quantity / 3.785;
-                              displayUnit = 'gallon';
-                            } else if (quantity < 1) {
+                            if (quantity < 1) {
                               displayQuantity = quantity * 1000;
                               displayUnit = 'ml';
-                            }
-                          } else if (baseUnit === 'gallon') {
-                            if (quantity < 1) {
-                              if (quantity * 3.785 >= 1) {
-                                displayQuantity = quantity * 3.785;
-                                displayUnit = 'l';
-                              } else {
-                                displayQuantity = quantity * 3785.41;
-                                displayUnit = 'ml';
-                              }
                             }
                           }
                         }
@@ -726,16 +700,6 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
                               >
                                 l (liter)
                               </button>
-                              <button
-                                onClick={() => {
-                                  setCalcUnit('gallon');
-                                  setIsDropdownOpen(false);
-                                  triggerRobotAnimation('nodding');
-                                }}
-                                className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${calcUnit === 'gallon' ? 'bg-primary/30' : ''}`}
-                              >
-                                gallon
-                              </button>
                             </>
                           )}
                         </div>
@@ -779,13 +743,8 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
                         } else {
                           if (baseUnit === 'l') {
                             if (calcUnit === 'ml') convertedQuantity = convertedQuantity / 1000;
-                            else if (calcUnit === 'gallon') convertedQuantity = convertedQuantity * 3.785;
                           } else if (baseUnit === 'ml') {
                             if (calcUnit === 'l') convertedQuantity = convertedQuantity * 1000;
-                            else if (calcUnit === 'gallon') convertedQuantity = convertedQuantity * 3785.41;
-                          } else if (baseUnit === 'gallon') {
-                            if (calcUnit === 'ml') convertedQuantity = convertedQuantity / 3785.41;
-                            else if (calcUnit === 'l') convertedQuantity = convertedQuantity / 3.785;
                           }
                         }
                         

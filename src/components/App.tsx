@@ -53,6 +53,7 @@ export default function ChatCalculator() {
   const [currentStep, setCurrentStep] = useState<CalculatorStep>('category');
   const [unitRate, setUnitRate] = useState<number>(0);
   const [baseUnit, setBaseUnit] = useState<string>('kg');
+  const [rateName, setRateName] = useState<string>('');
 
   // Custom Notification State
   const [showNotification, setShowNotification] = useState(false);
@@ -258,10 +259,11 @@ export default function ChatCalculator() {
   };
 
   // Sync handler to update Robot prop state when LogicCalculation changes
-  const handleSyncState = ({ currentStep, unitRate, baseUnit }: { currentStep: CalculatorStep, unitRate: number, baseUnit: string }) => {
+  const handleSyncState = ({ currentStep, unitRate, baseUnit, rateName }: { currentStep: CalculatorStep, unitRate: number, baseUnit: string, rateName: string }) => {
     setCurrentStep(currentStep);
     setUnitRate(unitRate);
     setBaseUnit(baseUnit);
+    setRateName(rateName);
   };
 
   const handleAppStart = () => {
@@ -362,6 +364,7 @@ export default function ChatCalculator() {
           currentStep={currentStep}
           unitRate={unitRate}
           baseUnit={baseUnit}
+          rateName={rateName}
         />
         
         {/* Right Side - Interface */}

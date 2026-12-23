@@ -23,9 +23,10 @@ interface RobotProps {
   currentStep: 'category' | 'base-rate' | 'calculator';
   unitRate: number;
   baseUnit: string;
+  rateName: string;
 }
 
-const Robot: React.FC<RobotProps> = ({ state, currentStep, unitRate, baseUnit }) => {
+const Robot: React.FC<RobotProps> = ({ state, currentStep, unitRate, baseUnit, rateName }) => {
   // Fit-to-container scaling. Instead of guessing a scale from viewport-width
   // breakpoints (which clipped the robot or oversized it on many devices and
   // aspect ratios), we measure the robot's real size and the space available in
@@ -90,7 +91,11 @@ const Robot: React.FC<RobotProps> = ({ state, currentStep, unitRate, baseUnit })
           <div className="bg-black border-2 border-accent rounded-lg px-4 py-2 shadow-[0_0_15px_rgba(239,239,187,0.4)] relative transform scale-90 md:scale-100 origin-top w-full max-w-[200px]">
             <div className="absolute inset-0 bg-accent opacity-5 rounded-lg"></div>
             <div className="relative flex flex-col items-center">
-              <div className="text-primary text-[8px] font-bold tracking-widest uppercase mb-1 opacity-70">Current Unit Rate</div>
+              {rateName ? (
+                <div className="text-white text-sm font-bold text-center break-words max-w-full mb-1">{rateName}</div>
+              ) : (
+                <div className="text-primary text-[8px] font-bold tracking-widest uppercase mb-1 opacity-70">Current Unit Rate</div>
+              )}
               <div className="text-accent text-lg md:text-xl font-mono font-bold tracking-tighter shadow-sm">
                 ₹{unitRate.toFixed(2)}<span className="text-sm opacity-60 ml-0.5">/{baseUnit}</span>
               </div>

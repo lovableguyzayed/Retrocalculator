@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { RobotState } from "./Robot";
+import SavedRates from "./SavedRates";
+import { SavedRate, addRate, loadRates, removeRate, updateRates } from "../savedRates";
 
 export type CalculatorStep = 'category' | 'base-rate' | 'calculator';
 export type UnitCategory = 'weight' | 'volume' | null;
@@ -11,7 +13,7 @@ interface LogicCalculationProps {
   showResultNotification: (message: string) => void;
   triggerRobotAnimation: (animation: RobotState) => void;
   updateSystemMessage: (html: string) => void;
-  onSyncState: (data: { currentStep: CalculatorStep; unitRate: number; baseUnit: string }) => void;
+  onSyncState: (data: { currentStep: CalculatorStep; unitRate: number; baseUnit: string; rateName: string }) => void;
   activeInputId: string | null;
   onInputFocus: (id: string, currentVal: string, onChange: (val: string) => void) => void;
 }
@@ -30,6 +32,10 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
   const [currentStep, setCurrentStep] = useState<CalculatorStep>('category');
   const [selectedCategory, setSelectedCategory] = useState<UnitCategory>(null);
   
+  // Rates saved on this phone
+  const [savedRates, setSavedRates] = useState<SavedRate[]>([]);
+  const [rateName, setRateName] = useState<string>('');
+
   // Base rate configuration
   const [basePrice, setBasePrice] = useState<string>('');
   const [baseQuantity, setBaseQuantity] = useState<string>('');
@@ -50,8 +56,14 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
 
   // Sync state with parent for Robot display
   useEffect(() => {
-    onSyncState({ currentStep, unitRate, baseUnit });
-  }, [currentStep, unitRate, baseUnit, onSyncState]);
+    onSyncState({ currentStep, unitRate, baseUnit, rateName });
+  }, [currentStep, unitRate, baseUnit, rateName, onSyncState]);
+
+  useEffect(() => {
+    loadRates()
+      .then(setSavedRates)
+      .catch(() => showCustomNotification('Could not open your saved rates. Please close the app and open it again.'));
+  }, []);
 
   // A result only holds for the exact inputs it was calculated from. As soon as
   // the rate, unit or entered value changes, drop it so an old answer can never
@@ -84,6 +96,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     
     // Start clean: the unit goes back to kg/l below, so keeping the old numbers
     // would silently turn "42 per 1000 g" into "42 per 1000 kg".
+    setRateName('');
     setBasePrice('');
     setBaseQuantity('');
     setCalcPrice('');
@@ -128,13 +141,26 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     }
     
     const rate = price / quantity;
+    const name = rateName.trim();
+    setRateName(name);
     setBaseQuantity(quantityText);
     setUnitRate(rate);
     setCurrentStep('calculator');
 
+    const saved: SavedRate = {
+      name,
+      category: selectedCategory === 'volume' ? 'volume' : 'weight',
+      price: String(price),
+      quantity: String(quantity),
+      unit: baseUnit
+    };
+    updateRates(rates => addRate(rates, saved))
+      .then(setSavedRates)
+      .catch(() => showCustomNotification('This rate could not be saved on the phone. You can still calculate with it now.'));
+
     // Replace the previous calculation's message, which quoted the old rate.
     updateSystemMessage(`
-      🤖 Rate set: ₹${price} for ${quantity} ${baseUnit}.<br />
+      🤖 Rate saved: ₹${price} for ${quantity} ${baseUnit}.<br />
       <span class="text-accent font-bold">Now choose what you want to calculate</span>
     `);
 
@@ -150,15 +176,47 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     }, 1700);
   };
 
+  // One tap on a saved rate skips the whole rate setup.
+  const selectSavedRate = (saved: SavedRate) => {
+    playRetroSound('success');
+    triggerHaptic('light');
+    setSelectedCategory(saved.category);
+    setRateName(saved.name);
+    setBasePrice(saved.price);
+    setBaseQuantity(saved.quantity);
+    setBaseUnit(saved.unit);
+    setUnitRate(parseFloat(saved.price) / parseFloat(saved.quantity));
+    setCalcPrice('');
+    setCalcQuantity('');
+    setCalcUnit(saved.category === 'weight' ? 'kg' : 'l');
+    setCalculatorTab(null);
+    setCurrentStep('calculator');
+    updateSystemMessage(`
+      🤖 Rate: ₹${saved.price} for ${saved.quantity} ${saved.unit}.<br />
+      <span class="text-accent font-bold">Now choose what you want to calculate</span>
+    `);
+    triggerRobotAnimation('nodding');
+  };
+
+  const deleteSavedRate = (saved: SavedRate) => {
+    playRetroSound('reset');
+    updateRates(rates => removeRate(rates, saved))
+      .then(setSavedRates)
+      .catch(() => showCustomNotification('This rate could not be deleted. Please try again.'));
+  };
+
   return (
     <div className="w-1/2 h-full bg-bg-card p-4 pt-4 relative overflow-y-auto z-20 flex flex-col" style={{ zIndex: 10 }}>
       
       {/* Step 1: Category Selection */}
       {currentStep === 'category' && (
         <div className="space-y-4 mt-4 flex-1">
+          {savedRates.length > 0 && (
+            <SavedRates rates={savedRates} onSelect={selectSavedRate} onDelete={deleteSavedRate} />
+          )}
           <div className="text-accent font-bold text-sm mb-6 flex items-center tracking-wide">
             <i className="fas fa-list-ul mr-2 text-base"></i>
-            SELECT UNIT CATEGORY
+            {savedRates.length > 0 ? 'ADD NEW RATE' : 'SELECT UNIT CATEGORY'}
           </div>
           <div className="space-y-4">
             <button 
@@ -197,7 +255,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
       
       {/* Step 2: Base Rate Setup */}
       {currentStep === 'base-rate' && (
-        <div className="space-y-4 mt-4 flex-1">
+        <div className="space-y-4 mt-2 flex-1">
           <button
             onClick={() => {
               setCurrentStep('category');
@@ -208,27 +266,42 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
             <i className="fas fa-arrow-left mr-2"></i>
             Back to Categories
           </button>
-          <div className="text-accent font-bold text-sm mb-6 flex items-center tracking-wide">
+          <div className="text-accent font-bold text-sm mb-3 flex items-center tracking-wide">
             <i className="fas fa-cogs mr-2 text-base"></i>
             BASE RATE CONFIG
           </div>
-          <div className={`retro-panel rounded-lg p-4 space-y-6 ${activeInputId ? 'opacity-50 pointer-events-none' : ''}`}>
+          <div className={`retro-panel rounded-lg p-4 space-y-4 ${activeInputId ? 'opacity-50 pointer-events-none' : ''}`}>
+            <div>
+              <label htmlFor="rateName" className="text-primary font-bold text-xs block mb-2 tracking-wide uppercase">Item Name (optional):</label>
+              <input
+                id="rateName"
+                type="text"
+                value={rateName}
+                maxLength={24}
+                autoComplete="off"
+                enterKeyHint="done"
+                placeholder={selectedCategory === 'volume' ? 'Milk' : 'Rice'}
+                onChange={(e) => setRateName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                className="input-retro w-full p-3 rounded-lg text-white text-base font-bold placeholder:text-gray-500 placeholder:font-normal"
+              />
+            </div>
             <div>
               <label className="text-primary font-bold text-xs block mb-2 tracking-wide uppercase">Enter Base Price (₹):</label>
               <div 
                 onClick={() => onInputFocus('basePrice', basePrice, setBasePrice)}
-                className={`input-retro w-full p-4 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 transition-all cursor-pointer flex items-center justify-between ${activeInputId === 'basePrice' ? 'border-accent shadow-[0_0_15px_rgba(239,239,187,0.5)] scale-[1.02] opacity-100 pointer-events-auto' : 'border-primary'}`}
+                className={`input-retro w-full p-3 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 transition-all cursor-pointer flex items-center justify-between ${activeInputId === 'basePrice' ? 'border-accent shadow-[0_0_15px_rgba(239,239,187,0.5)] scale-[1.02] opacity-100 pointer-events-auto' : 'border-primary'}`}
               >
                 <span>{basePrice || <span className="text-gray-500 font-normal">0.00</span>}</span>
                 <i className="fas fa-keyboard text-xs opacity-50"></i>
               </div>
             </div>
-            <div className="space-y-6">
+            <div className="space-y-4">
               <div>
                 <label className="text-primary font-bold text-xs block mb-2 tracking-wide uppercase">Enter Quantity:</label>
                 <div 
                   onClick={() => onInputFocus('baseQuantity', baseQuantity, setBaseQuantity)}
-                  className={`input-retro w-full p-4 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 transition-all cursor-pointer flex items-center justify-between ${activeInputId === 'baseQuantity' ? 'border-accent shadow-[0_0_15px_rgba(239,239,187,0.5)] scale-[1.02] opacity-100 pointer-events-auto' : 'border-primary'}`}
+                  className={`input-retro w-full p-3 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 transition-all cursor-pointer flex items-center justify-between ${activeInputId === 'baseQuantity' ? 'border-accent shadow-[0_0_15px_rgba(239,239,187,0.5)] scale-[1.02] opacity-100 pointer-events-auto' : 'border-primary'}`}
                 >
                   <span>{baseQuantity || <span className="text-gray-500 font-normal">1</span>}</span>
                   <i className="fas fa-keyboard text-xs opacity-50"></i>
@@ -243,7 +316,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
                       setIsDropdownOpen(!isDropdownOpen);
                       triggerRobotAnimation('scanning');
                     }}
-                    className="input-retro w-full p-4 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 border-primary focus:border-accent focus:outline-none transition-colors flex items-center justify-between"
+                    className="input-retro w-full p-3 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 border-primary focus:border-accent focus:outline-none transition-colors flex items-center justify-between"
                   >
                     <span>{baseUnit}</span>
                     <i className={`fas fa-chevron-${isDropdownOpen ? 'up' : 'down'} text-xs`}></i>
@@ -364,6 +437,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
               <button 
                 onClick={() => {
                   playRetroSound('reset');
+                  setRateName('');
                   setBasePrice('');
                   setBaseQuantity('');
                   setBaseUnit(selectedCategory === 'weight' ? 'kg' : 'l');
@@ -808,6 +882,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
               onClick={() => {
                 setCurrentStep('category');
                 setSelectedCategory(null);
+                setRateName('');
                 setBasePrice('');
                 setBaseQuantity('');
                 setBaseUnit('kg');

@@ -12,6 +12,7 @@ export default {
         short: { raw: '(max-height: 700px)' },
         tiny: { raw: '(max-height: 600px)' },
         mini: { raw: '(max-height: 540px)' },
+        narrow: { raw: '(max-width: 340px)' },
       },
       colors: {
         'bg-dark': '#0a0a1a',

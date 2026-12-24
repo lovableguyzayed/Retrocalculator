@@ -21,11 +21,6 @@ export function categoryOf(unit: Unit): Category {
   return UNITS.volume.includes(unit) ? 'volume' : 'weight';
 }
 
-// A lone "l" reads like the digit 1.
-export function unitLabel(unit: Unit): string {
-  return unit === 'l' ? 'litre' : unit;
-}
-
 // How much you get for this money. The answer stays in the unit of the rate;
 // only g/ml step up to kg/litre, and amounts below 1 step down.
 export function goodsFor(money: number, rate: Rate): { value: number; unit: Unit } {
@@ -46,8 +41,8 @@ function formatNumber(value: number, decimals: number): string {
   return value.toLocaleString('en-IN', value < 1 ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: decimals });
 }
 
-export function formatGoods(value: number, unit: Unit): string {
-  return `${formatNumber(value, categoryOf(unit) === 'volume' ? 2 : 3)} ${unitLabel(unit)}`;
+export function formatGoods(value: number, unit: Unit, unitNames: Record<Unit, string>): string {
+  return `${formatNumber(value, categoryOf(unit) === 'volume' ? 2 : 3)} ${unitNames[unit]}`;
 }
 
 export function formatMoney(value: number): string {
@@ -55,13 +50,13 @@ export function formatMoney(value: number): string {
 }
 
 // The same amount the way it is spoken: "2.381 kg" is "2 kg 381 g".
-export function spokenGoods(value: number, unit: Unit): string {
-  if (unit === 'quintal' || unit === 'ton') return formatGoods((value * SIZE[unit]) / 1000, 'kg');
+export function spokenGoods(value: number, unit: Unit, unitNames: Record<Unit, string>): string {
+  if (unit === 'quintal' || unit === 'ton') return formatGoods((value * SIZE[unit]) / 1000, 'kg', unitNames);
   if (SIZE[unit] === 1) return '';
   const smallest = Math.round(value * 1000);
   const rest = smallest % 1000;
   const whole = (smallest - rest) / 1000;
-  return rest ? `${whole.toLocaleString('en-IN')} ${unitLabel(unit)} ${rest} ${unit === 'l' ? 'ml' : 'g'}` : '';
+  return rest ? `${whole.toLocaleString('en-IN')} ${unitNames[unit]} ${rest} ${unitNames[unit === 'l' ? 'ml' : 'g']}` : '';
 }
 
 // What a number box holds after a keypad key: one dot, no leading zeros, and

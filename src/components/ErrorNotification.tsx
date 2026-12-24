@@ -1,11 +1,13 @@
 import React from "react";
 
 interface ErrorNotificationProps {
+  title: string;
   message: string;
+  closeLabel: string;
   onClose: () => void;
 }
 
-const ErrorNotification: React.FC<ErrorNotificationProps> = ({ message, onClose }) => {
+const ErrorNotification: React.FC<ErrorNotificationProps> = ({ title, message, closeLabel, onClose }) => {
   return (
     <div 
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
@@ -22,8 +24,8 @@ const ErrorNotification: React.FC<ErrorNotificationProps> = ({ message, onClose 
              <div className="w-6 h-6 rounded-full bg-red-500/10 border border-red-500 flex items-center justify-center animate-pulse">
                 <i className="fas fa-exclamation-triangle text-[10px] text-red-500"></i>
              </div>
-             <h3 className="text-base font-orbitron font-bold text-red-500 tracking-widest">
-               SYSTEM ERROR
+             <h3 className="text-lg font-bold text-red-400">
+               {title}
              </h3>
           </div>
           <div className="w-full h-px bg-gradient-to-r from-transparent via-red-500/50 to-transparent mb-3"></div>
@@ -34,7 +36,7 @@ const ErrorNotification: React.FC<ErrorNotificationProps> = ({ message, onClose 
             onClick={onClose}
             className="w-full py-3 bg-red-600/90 hover:bg-red-600 text-white font-bold text-base rounded border border-red-400 shadow-[0_0_10px_rgba(220,38,38,0.4)] transition-all duration-200 hover:shadow-[0_0_25px_rgba(220,38,38,0.6)] hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2 group"
           >
-            <span>ACKNOWLEDGE</span>
+            <span>{closeLabel}</span>
             <i className="fas fa-chevron-right text-[10px] group-hover:translate-x-1 transition-transform"></i>
           </button>
         </div>

@@ -2,14 +2,28 @@ import React, { useState, useEffect } from "react";
 import { RobotState } from "./Robot";
 import ErrorNotification from "./ErrorNotification";
 import LogicCalculation from "./LogicCalculation";
+import { Language, WORDS, loadLanguage, saveLanguage } from "../language";
 
 export default function ChatCalculator() {
   const [robotState, setRobotState] = useState<RobotState>('idle');
+  const [language, setLanguage] = useState<Language>(loadLanguage);
+  const t = WORDS[language];
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   
   // Custom Notification State
   const [showNotification, setShowNotification] = useState(false);
   const [notificationMessage, setNotificationMessage] = useState('');
+
+  // Lets the phone's screen reader use the right voice.
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  const switchLanguage = () => {
+    const next = language === 'hi' ? 'en' : 'hi';
+    setLanguage(next);
+    saveLanguage(next);
+  };
 
   // Monitor online/offline status
   useEffect(() => {
@@ -181,6 +195,8 @@ export default function ChatCalculator() {
     <div className="h-screen bg-bg-dark">
       <div className="h-full max-w-[600px] mx-auto flex flex-col text-white relative overflow-x-hidden overflow-y-auto">
         <LogicCalculation
+          t={t}
+          onSwitchLanguage={switchLanguage}
           robotState={robotState}
           isOnline={isOnline}
           playRetroSound={playRetroSound}
@@ -192,7 +208,9 @@ export default function ChatCalculator() {
 
       {showNotification && (
         <ErrorNotification
+          title={t.problem}
           message={notificationMessage}
+          closeLabel={t.ok}
           onClose={() => setShowNotification(false)}
         />
       )}

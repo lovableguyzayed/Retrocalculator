@@ -4,7 +4,7 @@
 // in memory for several seconds, so a rate was lost when the app was closed
 // right after saving it.
 
-import { Category, Unit, unitLabel } from "./calc";
+import type { Category, Unit } from "./calc";
 
 export interface SavedRate {
   name: string; // '' = the last rate that was typed without giving it a name
@@ -77,13 +77,17 @@ export function addRate(rates: SavedRate[], rate: SavedRate): SavedRate[] {
     : [rate, ...rates];
   if (!rate.name) return next;
   // Naming the rate that was just typed: drop the nameless copy.
-  return next.filter(r => r.name || rateText(r) !== rateText(rate));
+  return next.filter(r => r.name || !isSameRate(r, rate));
 }
 
 export function removeRate(rates: SavedRate[], rate: SavedRate): SavedRate[] {
   return rates.filter(r => rateKey(r) !== rateKey(rate));
 }
 
-export function rateText(rate: SavedRate): string {
-  return `₹${rate.price} / ${rate.quantity === '1' ? '' : `${rate.quantity} `}${unitLabel(rate.unit)}`;
+export function isSameRate(a: SavedRate, b: SavedRate): boolean {
+  return a.price === b.price && a.quantity === b.quantity && a.unit === b.unit;
+}
+
+export function rateText(rate: SavedRate, unitNames: Record<Unit, string>): string {
+  return `₹${rate.price} / ${rate.quantity === '1' ? '' : `${rate.quantity} `}${unitNames[rate.unit]}`;
 }

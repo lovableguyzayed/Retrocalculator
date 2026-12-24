@@ -3,8 +3,9 @@ import NumberPad from "./NumberPad";
 import Robot, { RobotState } from "./Robot";
 import SavedRates from "./SavedRates";
 import Sheet from "./Sheet";
-import { Category, UNITS, Unit, appendKey, categoryOf, costOf, formatGoods, formatMoney, goodsFor, spokenGoods, unitLabel } from "../calc";
-import { SavedRate, addRate, loadRates, rateKey, rateText, removeRate, updateRates } from "../savedRates";
+import { Category, UNITS, Unit, appendKey, categoryOf, costOf, formatGoods, formatMoney, goodsFor, spokenGoods } from "../calc";
+import type { Words } from "../language";
+import { SavedRate, addRate, isSameRate, loadRates, rateKey, rateText, removeRate, updateRates } from "../savedRates";
 
 export type RetroSound = 'beep' | 'confirm' | 'success' | 'select' | 'reset';
 
@@ -13,6 +14,8 @@ type Mode = 'money-to-goods' | 'goods-to-money';
 type OpenSheet = 'rate-unit' | 'amount-unit' | 'name' | 'list' | null;
 
 interface LogicCalculationProps {
+  t: Words;
+  onSwitchLanguage: () => void;
   robotState: RobotState;
   isOnline: boolean;
   playRetroSound: (type: RetroSound) => void;
@@ -23,9 +26,16 @@ interface LogicCalculationProps {
 
 const BASE_UNIT: Record<Category, Unit> = { weight: 'kg', volume: 'l' };
 
+// Shrinks a long number until all of it fits its box (the nearest FIT_BOX): a
+// cut-off number would read as a different one.
+const FIT_BOX: React.CSSProperties = { containerType: 'inline-size' };
+const fitText = (text: string): React.CSSProperties => ({ fontSize: `min(1em, calc((100cqw - 6px) / ${text.length * 0.66}))` });
+
 const toNumber = (text: string) => parseFloat(text) || 0;
 
 const LogicCalculation: React.FC<LogicCalculationProps> = ({
+  t,
+  onSwitchLanguage,
   robotState,
   isOnline,
   playRetroSound,
@@ -53,15 +63,15 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
 
   const [openSheet, setOpenSheet] = useState<OpenSheet>(null);
   const [nameDraft, setNameDraft] = useState('');
-  const [notice, setNotice] = useState('');
+  const [justSaved, setJustSaved] = useState(''); // name of the item saved a moment ago
 
   const category = categoryOf(unit);
   // The empty quantity box shows a "1", so empty means 1.
   const rate = { price: toNumber(price), quantity: quantity === '' ? 1 : toNumber(quantity), unit };
   const hasRate = rate.price > 0 && rate.quantity > 0;
   const currentRate: SavedRate = { name, category, price: String(rate.price), quantity: String(rate.quantity), unit };
-  const currentText = rateText(currentRate);
-  const isSaved = name !== '' && savedRates.some(r => rateKey(r) === rateKey(currentRate) && rateText(r) === currentText);
+  const currentText = rateText(currentRate, t.units);
+  const isSaved = name !== '' && savedRates.some(r => rateKey(r) === rateKey(currentRate) && isSameRate(r, currentRate));
   const isUpdate = name !== '' && savedRates.some(r => rateKey(r) === rateKey(currentRate));
 
   // The answer is always worked out from what is on the screen, never stored,
@@ -72,8 +82,8 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
   if (hasRate && amountValue > 0) {
     if (mode === 'money-to-goods') {
       const goods = goodsFor(amountValue, rate);
-      answer = formatGoods(goods.value, goods.unit);
-      spoken = spokenGoods(goods.value, goods.unit);
+      answer = formatGoods(goods.value, goods.unit, t.units);
+      spoken = spokenGoods(goods.value, goods.unit, t.units);
     } else {
       answer = formatMoney(costOf(amountValue, amountUnit, rate));
     }
@@ -82,26 +92,26 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
   useEffect(() => {
     loadRates()
       .then(setSavedRates)
-      .catch(() => showCustomNotification('Could not open your saved rates. Please close the app and open it again.'));
+      .catch(() => showCustomNotification(t.cannotOpenRates));
   }, []);
 
   // Remember a rate even if the user never names it.
   useEffect(() => {
     if (!hasRate || name) return;
     const timer = setTimeout(() => {
-      updateRates(rates => (rates.some(r => r.name && rateText(r) === currentText) ? rates : addRate(rates, currentRate)))
+      updateRates(rates => (rates.some(r => r.name && isSameRate(r, currentRate)) ? rates : addRate(rates, currentRate)))
         .then(setSavedRates)
         .catch(() => {}); // already reported when the saved rates were opened
     }, 800);
     return () => clearTimeout(timer);
-  }, [hasRate, name, currentText]);
+  }, [hasRate, name, currentRate.price, currentRate.quantity, unit]);
 
   // Let the robot react once the user stops typing.
   useEffect(() => {
     if (!answer) return;
     const timer = setTimeout(() => triggerRobotAnimation(mode === 'money-to-goods' ? 'excited' : 'celebrating'), 700);
     return () => clearTimeout(timer);
-  }, [answer]);
+  }, [hasRate, mode, amountValue, amountUnit, currentRate.price, currentRate.quantity, unit]);
 
   const fields: Record<Field, [string, (value: string) => void]> = {
     price: [price, setPrice],
@@ -112,7 +122,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
   const openField = (field: Field) => {
     setActiveField(field);
     setReplaceOnType(true);
-    setNotice('');
+    setJustSaved('');
   };
 
   const typeKey = (key: string) => {
@@ -120,7 +130,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     const [value, setValue] = fields[activeField];
     setValue(appendKey(replaceOnType ? '' : value, key));
     setReplaceOnType(false);
-    setNotice('');
+    setJustSaved('');
   };
 
   const deleteDigit = () => {
@@ -128,14 +138,14 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     const [value, setValue] = fields[activeField];
     setValue(value.slice(0, -1));
     setReplaceOnType(false);
-    setNotice('');
+    setJustSaved('');
   };
 
   const clearField = () => {
     playRetroSound('reset');
     triggerRobotAnimation('glitching');
     fields[activeField][1]('');
-    setNotice('');
+    setJustSaved('');
   };
 
   const goToNextField = () => {
@@ -165,7 +175,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     } else {
       triggerRobotAnimation('nodding');
     }
-    setNotice('');
+    setJustSaved('');
     setOpenSheet(null);
   };
 
@@ -198,20 +208,20 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
       .then(rates => {
         setSavedRates(rates);
         setName(newName);
-        setNotice(`${newName} saved: ${rateText(saved)}`);
+        setJustSaved(newName);
         playRetroSound('success');
         triggerHaptic('medium');
         triggerRobotAnimation('confirm-rate');
         setTimeout(() => triggerRobotAnimation('dancing'), 1700);
       })
-      .catch(() => showCustomNotification('This rate could not be saved on the phone. You can still calculate with it now.'));
+      .catch(() => showCustomNotification(t.cannotSaveRate));
   };
 
   const deleteRate = (saved: SavedRate) => {
     playRetroSound('reset');
     updateRates(rates => removeRate(rates, saved))
       .then(setSavedRates)
-      .catch(() => showCustomNotification('This rate could not be deleted. Please try again.'));
+      .catch(() => showCustomNotification(t.cannotDeleteRate));
   };
 
   const open = (sheet: OpenSheet) => {
@@ -221,12 +231,12 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
   };
 
   let message: string;
-  if (notice) message = notice;
-  else if (answer) message = mode === 'money-to-goods' ? `₹${amount} gives ${answer}` : `${amount} ${unitLabel(amountUnit)} costs ${answer}`;
-  else if (rate.price > 0 && !hasRate) message = 'Quantity cannot be 0.';
-  else if (!hasRate) message = savedRates.length ? 'Tap an item, or type a new rate.' : 'Hello! Type the rate, like 42.';
-  else if (activeField !== 'amount') message = 'Now press NEXT.';
-  else message = mode === 'money-to-goods' ? 'Type the money, like 100.' : 'Type the quantity, like 2.5.';
+  if (justSaved) message = t.rateSaved(justSaved);
+  else if (answer) message = mode === 'money-to-goods' ? t.youGet(`₹${amount}`, answer) : t.itCosts(`${amount} ${t.units[amountUnit]}`, answer);
+  else if (rate.price > 0 && !hasRate) message = t.quantityZero;
+  else if (!hasRate) message = savedRates.length ? t.chooseOrType : t.typeFirstRate;
+  else if (activeField !== 'amount') message = t.pressNext;
+  else message = mode === 'money-to-goods' ? t.typeMoney : t.typeQuantity;
 
   const numberBox = (field: Field, label: string, placeholder: string, className: string) => {
     const value = fields[field][0];
@@ -239,10 +249,11 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
         }}
         aria-label={label}
         aria-pressed={isActive}
+        style={FIT_BOX}
         className={`min-w-0 rounded-lg border-2 bg-bg-dark text-white font-bold flex items-center overflow-hidden ${isActive ? 'border-accent shadow-[0_0_12px_rgba(239,239,187,0.4)]' : 'border-primary'} ${className}`}
       >
         {value ? (
-          <span className={isActive && replaceOnType ? 'bg-primary text-bg-dark rounded px-0.5' : ''}>{value}</span>
+          <span style={fitText(value)} className={isActive && replaceOnType ? 'bg-primary text-bg-dark rounded' : ''}>{value}</span>
         ) : (
           <span className="text-gray-400 font-normal">{placeholder}</span>
         )}
@@ -255,9 +266,9 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     <button
       onClick={() => open(sheet)}
       aria-label={label}
-      className={`flex-shrink-0 rounded-lg border-2 border-primary bg-bg-card text-white font-bold flex items-center justify-center gap-1.5 px-2.5 ${className}`}
+      className={`flex-shrink-0 rounded-lg border-2 border-primary bg-bg-card text-white font-bold flex items-center justify-center gap-1.5 px-2.5 narrow:px-1.5 ${className}`}
     >
-      {unitLabel(value)}
+      {t.units[value]}
       <i aria-hidden="true" className="fas fa-chevron-down text-sm text-accent"></i>
     </button>
   );
@@ -283,25 +294,40 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
           onClick={() => onChoose(choice)}
           className={`h-14 rounded-lg border-2 text-xl font-bold ${choice === selected ? 'bg-primary border-accent text-bg-dark' : 'bg-bg-dark border-primary text-white'}`}
         >
-          {unitLabel(choice)}
+          {t.units[choice]}
         </button>
       ))}
     </div>
   );
 
-  const goodsLabel = unitLabel(BASE_UNIT[category]);
+  const languageButton = (className: string) => (
+    <button
+      onClick={() => {
+        playRetroSound('select');
+        triggerRobotAnimation('nodding');
+        onSwitchLanguage();
+      }}
+      aria-label={t.otherLanguageName}
+      className={`w-12 h-11 flex-shrink-0 rounded-lg border-2 border-accent bg-bg-dark text-accent text-base font-bold ${className}`}
+    >
+      {t.otherLanguage}
+    </button>
+  );
+
+  const goodsLabel = t.units[BASE_UNIT[category]];
 
   return (
     <>
       {/* Robot + what to do now */}
-      <div className="h-[12vh] max-h-[120px] short:h-14 mini:hidden flex-shrink-0 flex items-center gap-3 px-3 border-b-2 border-primary bg-gradient-to-r from-bg-dark via-bg-card to-bg-dark relative">
+      <div className="h-[12vh] max-h-[120px] short:h-14 mini:hidden flex-shrink-0 flex items-center gap-2 px-2 border-b-2 border-primary bg-gradient-to-r from-bg-dark via-bg-card to-bg-dark relative">
         <Robot state={robotState} />
         <div className="chat-bubble-retro">
-          <div aria-live="polite" className="text-white text-base font-medium leading-snug line-clamp-2">{message}</div>
+          <div aria-live="polite" className="text-white text-base font-medium leading-snug short:text-[15px] short:leading-tight narrow:text-sm line-clamp-2">{message}</div>
         </div>
+        {languageButton('')}
         {!isOnline && (
-          <div className="absolute top-1 right-2 px-1.5 rounded bg-black/70 border border-amber-400/70 text-amber-300 text-sm font-bold">
-            OFFLINE
+          <div className="absolute bottom-0.5 left-1 px-1.5 rounded bg-black/70 border border-amber-400/70 text-amber-300 text-sm font-bold">
+            {t.offline}
           </div>
         )}
       </div>
@@ -309,9 +335,9 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
       {/* Saved items */}
       <div className="flex-shrink-0 flex gap-2 px-3 pt-2 short:pt-1">
         <div className="flex-1 min-w-0 h-[52px] short:h-11 flex items-center gap-2 overflow-x-auto">
-          {savedRates.length === 0 && <div className="text-gray-300 text-sm">Your saved items will show here.</div>}
+          {savedRates.length === 0 && <div className="text-gray-300 text-sm">{t.noSavedItems}</div>}
           {savedRates.map(saved => {
-            const isCurrent = rateKey(saved) === rateKey(currentRate) && rateText(saved) === currentText;
+            const isCurrent = rateKey(saved) === rateKey(currentRate) && isSameRate(saved, currentRate);
             return (
               <button
                 key={rateKey(saved)}
@@ -319,18 +345,20 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
                 aria-pressed={isCurrent}
                 className={`flex-shrink-0 max-w-[9rem] h-[52px] short:h-11 px-3 rounded-lg border-2 text-left ${isCurrent ? 'bg-primary/40 border-accent' : 'bg-bg-dark border-primary'}`}
               >
-                <div className="text-white text-base font-bold truncate leading-tight">{saved.name || 'Last rate'}</div>
-                <div className="text-accent text-sm truncate leading-tight">{rateText(saved)}</div>
+                <div className="text-white text-base font-bold truncate leading-tight">{saved.name || t.lastRate}</div>
+                <div className="text-accent text-sm truncate leading-tight">{rateText(saved, t.units)}</div>
               </button>
             );
           })}
         </div>
+        {/* On the shortest phones the header with the language button is hidden. */}
+        {languageButton('hidden mini:block')}
         {savedRates.length > 0 && (
           <>
-            <button onClick={startNewRate} aria-label="New rate" className="w-11 h-[52px] short:h-11 flex-shrink-0 rounded-lg border-2 border-accent bg-bg-dark text-accent text-xl">
+            <button onClick={startNewRate} aria-label={t.newRate} className="w-11 h-[52px] short:h-11 flex-shrink-0 rounded-lg border-2 border-accent bg-bg-dark text-accent text-xl">
               <i aria-hidden="true" className="fas fa-plus"></i>
             </button>
-            <button onClick={() => open('list')} aria-label="All saved items" className="w-11 h-[52px] short:h-11 flex-shrink-0 rounded-lg border-2 border-primary bg-bg-dark text-white text-xl">
+            <button onClick={() => open('list')} aria-label={t.savedItems} className="w-11 h-[52px] short:h-11 flex-shrink-0 rounded-lg border-2 border-primary bg-bg-dark text-white text-xl">
               <i aria-hidden="true" className="fas fa-list-ul"></i>
             </button>
           </>
@@ -340,9 +368,9 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
       {/* Rate */}
       <div className="flex-shrink-0 mx-3 mt-2 short:mt-1 p-2 short:p-1.5 rounded-xl border-2 border-dark-blue bg-bg-card">
         <div className="flex items-center justify-between gap-2 h-10 short:h-9 mb-1.5 short:mb-0.5">
-          <div className="text-accent text-lg font-bold truncate">{name || 'Rate'}</div>
+          <div className="text-accent text-lg font-bold truncate">{name || t.rate}</div>
           {isSaved ? (
-            <div className="text-green-300 text-sm font-bold flex-shrink-0"><i aria-hidden="true" className="fas fa-check mr-1.5"></i>SAVED</div>
+            <div className="text-green-300 text-sm font-bold flex-shrink-0"><i aria-hidden="true" className="fas fa-check mr-1.5"></i>{t.saved}</div>
           ) : (
             <button
               onClick={() => {
@@ -356,52 +384,52 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
               disabled={!hasRate}
               className="h-10 short:h-9 px-4 flex-shrink-0 rounded-lg border-2 border-accent text-accent text-base font-bold disabled:opacity-30"
             >
-              <i aria-hidden="true" className="fas fa-bookmark mr-2"></i>{isUpdate ? 'UPDATE' : 'SAVE'}
+              <i aria-hidden="true" className="fas fa-bookmark mr-2"></i>{isUpdate ? t.update : t.save}
             </button>
           )}
         </div>
         <div className="flex items-center gap-2 h-12 text-2xl">
           <span className="text-white font-bold">₹</span>
-          {numberBox('price', 'Rate price', '0', 'flex-1 h-12 px-2')}
+          {numberBox('price', t.ratePrice, '0', 'flex-1 h-12 px-2 narrow:px-1')}
           <span className="text-gray-300 text-lg">/</span>
-          {numberBox('quantity', 'Rate quantity', '1', 'w-16 h-12 px-2')}
-          {unitButton(unit, 'Rate unit', 'rate-unit', 'h-12 text-lg')}
+          {numberBox('quantity', t.rateQuantity, '1', 'w-16 narrow:w-14 h-12 px-2 narrow:px-1')}
+          {unitButton(unit, t.rateUnit, 'rate-unit', 'h-12 text-lg')}
         </div>
       </div>
 
       {/* Which way round */}
       <div className="flex-shrink-0 grid grid-cols-2 gap-2 mx-3 mt-2 short:mt-1">
-        {modeButton('money-to-goods', 'How much will I get for this money', '₹', goodsLabel)}
-        {modeButton('goods-to-money', 'How much will this quantity cost', goodsLabel, '₹')}
+        {modeButton('money-to-goods', t.moneyToGoods, '₹', goodsLabel)}
+        {modeButton('goods-to-money', t.goodsToMoney, goodsLabel, '₹')}
       </div>
 
       {/* Amount and answer */}
       <div className="flex-1 min-h-0 flex flex-col justify-evenly px-3 py-1">
         <div className="flex items-center gap-2 h-12 text-3xl">
           {mode === 'money-to-goods' && <span className="text-white font-bold">₹</span>}
-          {numberBox('amount', 'Amount', '0', 'flex-1 h-12 px-3')}
-          {mode === 'goods-to-money' && unitButton(amountUnit, 'Amount unit', 'amount-unit', 'h-12 text-xl')}
+          {numberBox('amount', t.amount, '0', 'flex-1 h-12 px-3')}
+          {mode === 'goods-to-money' && unitButton(amountUnit, t.amountUnit, 'amount-unit', 'h-12 text-xl')}
         </div>
-        <div className="text-center">
+        <div className="text-center" style={FIT_BOX}>
           <div
             data-answer
-            className={`text-accent font-black leading-tight ${answer.length > 13 ? 'text-3xl' : 'text-[2.6rem] tiny:text-[2rem]'}`}
+            className="text-accent font-black leading-tight text-[2.6rem] tiny:text-[2rem] whitespace-nowrap"
           >
-            {answer ? `= ${answer}` : <span className="text-gray-500">=</span>}
+            {answer ? <span style={fitText(`= ${answer}`)}>= {answer}</span> : <span className="text-gray-500">=</span>}
           </div>
           <div className="text-white text-lg leading-tight h-6 tiny:hidden">{spoken}</div>
         </div>
       </div>
 
-      <NumberPad onInput={typeKey} onDelete={deleteDigit} onClear={clearField} onNext={goToNextField} />
+      <NumberPad t={t} onInput={typeKey} onDelete={deleteDigit} onClear={clearField} onNext={goToNextField} />
 
       {openSheet === 'rate-unit' && (
-        <Sheet title="Rate is for" onClose={() => setOpenSheet(null)}>
+        <Sheet title={t.rateUnitTitle} closeLabel={t.close} onClose={() => setOpenSheet(null)}>
           {unitChoices([...UNITS.weight, ...UNITS.volume], unit, changeRateUnit)}
         </Sheet>
       )}
       {openSheet === 'amount-unit' && (
-        <Sheet title="Quantity in" onClose={() => setOpenSheet(null)}>
+        <Sheet title={t.amountUnitTitle} closeLabel={t.close} onClose={() => setOpenSheet(null)}>
           {unitChoices(UNITS[category], amountUnit, choice => {
             playRetroSound('select');
             triggerRobotAnimation('nodding');
@@ -411,19 +439,19 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
         </Sheet>
       )}
       {openSheet === 'list' && (
-        <Sheet title="Saved items" onClose={() => setOpenSheet(null)}>
-          <SavedRates rates={savedRates} onSelect={selectRate} onDelete={deleteRate} />
+        <Sheet title={t.savedItems} closeLabel={t.close} onClose={() => setOpenSheet(null)}>
+          <SavedRates t={t} rates={savedRates} onSelect={selectRate} onDelete={deleteRate} />
         </Sheet>
       )}
       {openSheet === 'name' && (
-        <Sheet title={`Save ${currentText}`} onClose={() => setOpenSheet(null)} atTop>
+        <Sheet title={t.saveTitle(currentText)} closeLabel={t.close} onClose={() => setOpenSheet(null)} atTop>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               if (nameDraft.trim()) saveRate(nameDraft.trim());
             }}
           >
-            <label htmlFor="rateName" className="block text-white text-base mb-2">Item name</label>
+            <label htmlFor="rateName" className="block text-white text-base mb-2">{t.itemName}</label>
             <input
               id="rateName"
               type="text"
@@ -432,12 +460,12 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
               enterKeyHint="done"
               maxLength={24}
               value={nameDraft}
-              placeholder={category === 'volume' ? 'Milk' : 'Rice'}
+              placeholder={category === 'volume' ? t.exampleVolume : t.exampleWeight}
               onChange={(e) => setNameDraft(e.target.value)}
               className="input-retro w-full h-14 px-3 mb-3 rounded-lg text-white text-xl font-bold placeholder:text-gray-400 placeholder:font-normal"
             />
             <button type="submit" disabled={!nameDraft.trim()} className="w-full h-14 rounded-lg border-2 border-accent bg-primary text-bg-dark text-xl font-bold disabled:opacity-40">
-              SAVE
+              {t.save}
             </button>
           </form>
         </Sheet>

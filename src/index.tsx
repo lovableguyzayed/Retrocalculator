@@ -17,6 +17,8 @@ import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
+import "@fontsource/noto-sans-devanagari/devanagari-400.css"; // Hindi
+import "@fontsource/noto-sans-devanagari/devanagari-700.css";
 import "@fontsource/orbitron/latin-900.css";
 import "@fontsource/russo-one/latin-400.css";
 import "@fontsource/share-tech-mono/latin-400.css";

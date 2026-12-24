@@ -1,8 +1,9 @@
 # Bhav Calculator
 
 A retro-themed quantity & price calculator with an animated robot assistant,
-sound effects, haptics, and weight/volume unit conversions. It is an
-offline-first single-page app, packaged for Android with Apache Cordova.
+sound effects, haptics, and weight/volume unit conversions. It also has a
+small game with the robot (tap the robot). It is an offline-first single-page
+app, packaged for Android with Apache Cordova.
 
 ## Tech stack
 

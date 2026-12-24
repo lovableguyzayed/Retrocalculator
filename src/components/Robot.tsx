@@ -20,14 +20,16 @@ export type RobotState =
 
 interface RobotProps {
   state: RobotState;
+  scale?: number;
+  className?: string; // width of the box that crops the robot
 }
 
 // The robot is drawn large (12rem wide) and shown as a small portrait: the box
 // crops it below the chest, and one scale shrinks the drawing and its animations.
-const Robot: React.FC<RobotProps> = ({ state }) => {
+const Robot: React.FC<RobotProps> = ({ state, scale = 0.3, className = 'w-16' }) => {
   return (
-    <div aria-hidden="true" className="relative w-16 h-full flex-shrink-0 overflow-hidden">
-      <div className="absolute top-1.5 left-1/2 w-48 -ml-24 origin-top" style={{ transform: 'scale(0.3)' }}>
+    <div aria-hidden="true" className={`relative ${className} h-full flex-shrink-0 overflow-hidden`}>
+      <div className="absolute top-1.5 left-1/2 w-48 -ml-24 origin-top" style={{ transform: `scale(${scale})` }}>
         <div className={`robot-${state} robot-container flex flex-col items-center`}>
            <div className="robot-body relative flex flex-col items-center">
             {/* Antenna */}
@@ -200,4 +202,5 @@ const Robot: React.FC<RobotProps> = ({ state }) => {
   );
 };
 
-export default Robot;
+// The game moves the robot on every frame; its drawing need not be redone.
+export default React.memo(Robot);

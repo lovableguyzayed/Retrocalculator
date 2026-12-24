@@ -1,7 +1,7 @@
 // Small choices remembered on the phone. The app works the same when storage is
 // not available; it just starts with the defaults next time.
 
-type Setting = 'language' | 'sound';
+type Setting = 'language' | 'sound' | 'best-score';
 
 export function loadSetting(name: Setting): string | null {
   try {

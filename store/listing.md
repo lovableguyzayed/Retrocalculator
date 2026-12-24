@@ -4,10 +4,8 @@ Play Console me "Main store listing" me yeh sab paste karna hai. Pehle Hindi (hi
 
 ## App ka naam (30 akshar tak)
 
-ABHI TAY NAHI HUA. Sujhaav:
-
-- Hindi: `भाव कैलकुलेटर: किलो, लीटर, ₹`
-- English: `Bhav Calculator: kg, litre, ₹`
+- Hindi: `भाव कैलकुलेटर`
+- English: `Bhav Calculator`
 
 ## Short description (80 akshar tak)
 

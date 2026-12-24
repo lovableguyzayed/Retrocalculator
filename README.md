@@ -1,4 +1,4 @@
-# Retro Robot Calculator
+# Bhav Calculator
 
 A retro-themed quantity & price calculator with an animated robot assistant,
 sound effects, haptics, and weight/volume unit conversions. It is an

@@ -14,7 +14,7 @@ export interface SavedRate {
   unit: Unit;
 }
 
-const DB_NAME = 'retro-calculator';
+const DB_NAME = 'retro-calculator'; // the app's old name; changing it would lose everyone's saved rates
 const STORE = 'data';
 const KEY = 'saved-rates';
 

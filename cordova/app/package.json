@@ -1,6 +1,6 @@
 {
   "name": "com.retro.calculator",
-  "displayName": "RetroCalculator",
+  "displayName": "Bhav Calculator",
   "version": "1.0.0",
   "description": "Works out how much you get for your money, and what a quantity costs. Offline, in Hindi and English.",
   "main": "index.js",
@@ -10,6 +10,6 @@
   "keywords": [
     "ecosystem:cordova"
   ],
-  "author": "RetroCalculator",
+  "author": "Bhav Calculator",
   "license": "Apache-2.0"
 }

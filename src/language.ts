@@ -33,7 +33,7 @@ const en = {
   amountUnitTitle: 'Quantity in',
   savedItems: 'Saved items',
   saveTitle: (rate: string) => `Save ${rate}`,
-  about: 'About this app',
+  about: 'About Bhav Calculator',
   aboutText: 'Works out how much you get for your money, and what a quantity costs. It works without the internet.',
   privacyTitle: 'Privacy Policy',
   privacyText: [
@@ -106,7 +106,7 @@ const hi: Words = {
   amountUnitTitle: 'मात्रा किसमें है?',
   savedItems: 'सेव किया सामान',
   saveTitle: (rate) => `${rate} सेव करें`,
-  about: 'ऐप के बारे में',
+  about: 'भाव कैलकुलेटर के बारे में',
   aboutText: 'यह बताता है कि इतने रुपये में कितना माल मिलेगा, और इतने माल का दाम कितना होगा। यह बिना इंटरनेट के चलता है।',
   privacyTitle: 'प्राइवेसी पॉलिसी',
   privacyText: [

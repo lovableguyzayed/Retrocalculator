@@ -1,4 +1,5 @@
 import React from "react";
+import { useBackButton } from "../backButton";
 
 interface ErrorNotificationProps {
   title: string;
@@ -8,6 +9,8 @@ interface ErrorNotificationProps {
 }
 
 const ErrorNotification: React.FC<ErrorNotificationProps> = ({ title, message, closeLabel, onClose }) => {
+  useBackButton(onClose);
+
   return (
     <div 
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
@@ -22,7 +25,7 @@ const ErrorNotification: React.FC<ErrorNotificationProps> = ({ title, message, c
         <div className="relative z-10 p-4 flex flex-col items-center text-center">
           <div className="flex items-center gap-2 mb-2">
              <div className="w-6 h-6 rounded-full bg-red-500/10 border border-red-500 flex items-center justify-center animate-pulse">
-                <i className="fas fa-exclamation-triangle text-[10px] text-red-500"></i>
+                <i aria-hidden="true" className="fas fa-exclamation-triangle text-[10px] text-red-500"></i>
              </div>
              <h3 className="text-lg font-bold text-red-400">
                {title}
@@ -37,7 +40,7 @@ const ErrorNotification: React.FC<ErrorNotificationProps> = ({ title, message, c
             className="w-full py-3 bg-red-600/90 hover:bg-red-600 text-white font-bold text-base rounded border border-red-400 shadow-[0_0_10px_rgba(220,38,38,0.4)] transition-all duration-200 hover:shadow-[0_0_25px_rgba(220,38,38,0.6)] hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2 group"
           >
             <span>{closeLabel}</span>
-            <i className="fas fa-chevron-right text-[10px] group-hover:translate-x-1 transition-transform"></i>
+            <i aria-hidden="true" className="fas fa-chevron-right text-[10px] group-hover:translate-x-1 transition-transform"></i>
           </button>
         </div>
         <div className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-red-500"></div>

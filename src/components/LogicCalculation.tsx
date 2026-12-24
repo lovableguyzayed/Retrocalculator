@@ -4,6 +4,7 @@ import Robot, { RobotState } from "./Robot";
 import SavedRates from "./SavedRates";
 import Sheet from "./Sheet";
 import { Category, UNITS, Unit, appendKey, categoryOf, costOf, formatGoods, formatMoney, goodsFor, spokenGoods } from "../calc";
+import { exitApp, useBackButton } from "../backButton";
 import type { Words } from "../language";
 import { SavedRate, addRate, isSameRate, loadRates, rateKey, rateText, removeRate, updateRates } from "../savedRates";
 
@@ -16,6 +17,8 @@ type OpenSheet = 'rate-unit' | 'amount-unit' | 'name' | 'list' | null;
 interface LogicCalculationProps {
   t: Words;
   onSwitchLanguage: () => void;
+  isSoundOn: boolean;
+  onSwitchSound: () => void;
   robotState: RobotState;
   isOnline: boolean;
   playRetroSound: (type: RetroSound) => void;
@@ -36,6 +39,8 @@ const toNumber = (text: string) => parseFloat(text) || 0;
 const LogicCalculation: React.FC<LogicCalculationProps> = ({
   t,
   onSwitchLanguage,
+  isSoundOn,
+  onSwitchSound,
   robotState,
   isOnline,
   playRetroSound,
@@ -64,6 +69,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
   const [openSheet, setOpenSheet] = useState<OpenSheet>(null);
   const [nameDraft, setNameDraft] = useState('');
   const [justSaved, setJustSaved] = useState(''); // name of the item saved a moment ago
+  const [isLeaving, setIsLeaving] = useState(false); // back was pressed once
 
   const category = categoryOf(unit);
   // The empty quantity box shows a "1", so empty means 1.
@@ -94,6 +100,23 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
       .then(setSavedRates)
       .catch(() => showCustomNotification(t.cannotOpenRates));
   }, []);
+
+  // Closing takes two presses, so that a stray back swipe does not throw away
+  // the calculation in front of a customer.
+  useBackButton(() => {
+    if (isLeaving) {
+      exitApp();
+    } else {
+      setIsLeaving(true);
+      triggerRobotAnimation('wave');
+    }
+  });
+
+  useEffect(() => {
+    if (!isLeaving) return;
+    const timer = setTimeout(() => setIsLeaving(false), 3000);
+    return () => clearTimeout(timer);
+  }, [isLeaving]);
 
   // Remember a rate even if the user never names it.
   useEffect(() => {
@@ -231,7 +254,8 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
   };
 
   let message: string;
-  if (justSaved) message = t.rateSaved(justSaved);
+  if (isLeaving) message = t.pressBackAgain;
+  else if (justSaved) message = t.rateSaved(justSaved);
   else if (answer) message = mode === 'money-to-goods' ? t.youGet(`₹${amount}`, answer) : t.itCosts(`${amount} ${t.units[amountUnit]}`, answer);
   else if (rate.price > 0 && !hasRate) message = t.quantityZero;
   else if (!hasRate) message = savedRates.length ? t.chooseOrType : t.typeFirstRate;
@@ -300,18 +324,27 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     </div>
   );
 
-  const languageButton = (className: string) => (
-    <button
-      onClick={() => {
-        playRetroSound('select');
-        triggerRobotAnimation('nodding');
-        onSwitchLanguage();
-      }}
-      aria-label={t.otherLanguageName}
-      className={`w-12 h-11 flex-shrink-0 rounded-lg border-2 border-accent bg-bg-dark text-accent text-base font-bold ${className}`}
-    >
-      {t.otherLanguage}
-    </button>
+  const settingButtons = (className: string) => (
+    <div className={`flex-shrink-0 flex gap-1.5 ${className}`}>
+      <button
+        onClick={() => {
+          playRetroSound('select');
+          triggerRobotAnimation('nodding');
+          onSwitchLanguage();
+        }}
+        aria-label={t.otherLanguageName}
+        className="w-11 h-11 rounded-lg border-2 border-accent bg-bg-dark text-accent text-base font-bold"
+      >
+        {t.otherLanguage}
+      </button>
+      <button
+        onClick={onSwitchSound}
+        aria-label={isSoundOn ? t.soundOff : t.soundOn}
+        className={`w-11 h-11 rounded-lg border-2 bg-bg-dark text-lg ${isSoundOn ? 'border-primary text-white' : 'border-red-500 text-red-400'}`}
+      >
+        <i aria-hidden="true" className={`fas ${isSoundOn ? 'fa-volume-up' : 'fa-volume-mute'}`}></i>
+      </button>
+    </div>
   );
 
   const goodsLabel = t.units[BASE_UNIT[category]];
@@ -319,12 +352,12 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
   return (
     <>
       {/* Robot + what to do now */}
-      <div className="h-[12vh] max-h-[120px] short:h-14 mini:hidden flex-shrink-0 flex items-center gap-2 px-2 border-b-2 border-primary bg-gradient-to-r from-bg-dark via-bg-card to-bg-dark relative">
+      <div className="h-[12vh] max-h-[120px] short:h-14 mini:hidden flex-shrink-0 flex items-center gap-1.5 px-2 narrow:px-1 border-b-2 border-primary bg-gradient-to-r from-bg-dark via-bg-card to-bg-dark relative">
         <Robot state={robotState} />
-        <div className="chat-bubble-retro">
+        <div className="chat-bubble-retro py-1.5 px-2.5 narrow:px-1.5">
           <div aria-live="polite" className="text-white text-base font-medium leading-snug short:text-[15px] short:leading-tight narrow:text-sm line-clamp-2">{message}</div>
         </div>
-        {languageButton('')}
+        {settingButtons('')}
         {!isOnline && (
           <div className="absolute bottom-0.5 left-1 px-1.5 rounded bg-black/70 border border-amber-400/70 text-amber-300 text-sm font-bold">
             {t.offline}
@@ -351,8 +384,8 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
             );
           })}
         </div>
-        {/* On the shortest phones the header with the language button is hidden. */}
-        {languageButton('hidden mini:block')}
+        {/* On the shortest phones the header with these buttons is hidden. */}
+        {settingButtons('hidden mini:flex')}
         {savedRates.length > 0 && (
           <>
             <button onClick={startNewRate} aria-label={t.newRate} className="w-11 h-[52px] short:h-11 flex-shrink-0 rounded-lg border-2 border-accent bg-bg-dark text-accent text-xl">

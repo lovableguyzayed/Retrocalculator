@@ -26,7 +26,7 @@ interface RobotProps {
 // crops it below the chest, and one scale shrinks the drawing and its animations.
 const Robot: React.FC<RobotProps> = ({ state }) => {
   return (
-    <div aria-hidden="true" className="relative w-[76px] narrow:w-16 h-full flex-shrink-0 overflow-hidden">
+    <div aria-hidden="true" className="relative w-16 h-full flex-shrink-0 overflow-hidden">
       <div className="absolute top-1.5 left-1/2 w-48 -ml-24 origin-top" style={{ transform: 'scale(0.3)' }}>
         <div className={`robot-${state} robot-container flex flex-col items-center`}>
            <div className="robot-body relative flex flex-col items-center">

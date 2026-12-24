@@ -1,4 +1,5 @@
 import React from "react";
+import { useBackButton } from "../backButton";
 
 interface SheetProps {
   title: string;
@@ -8,26 +9,30 @@ interface SheetProps {
   children: React.ReactNode;
 }
 
-const Sheet: React.FC<SheetProps> = ({ title, closeLabel, onClose, atTop, children }) => (
-  <div
-    className={`absolute inset-0 z-50 bg-black/80 flex flex-col p-3 ${atTop ? 'justify-start' : 'justify-end'}`}
-    onClick={onClose}
-  >
+const Sheet: React.FC<SheetProps> = ({ title, closeLabel, onClose, atTop, children }) => {
+  useBackButton(onClose);
+
+  return (
     <div
-      role="dialog"
-      aria-label={title}
-      className="bg-bg-card border-2 border-accent rounded-xl p-4 max-h-full overflow-y-auto modal-enter"
-      onClick={(e) => e.stopPropagation()}
+      className={`absolute inset-0 z-50 bg-black/80 flex flex-col p-3 ${atTop ? 'justify-start' : 'justify-end'}`}
+      onClick={onClose}
     >
-      <div className="flex items-center justify-between mb-3">
-        <div className="text-accent text-lg font-bold">{title}</div>
-        <button onClick={onClose} aria-label={closeLabel} className="w-11 h-11 -mr-2 text-white text-xl">
-          <i aria-hidden="true" className="fas fa-times"></i>
-        </button>
+      <div
+        role="dialog"
+        aria-label={title}
+        className="bg-bg-card border-2 border-accent rounded-xl p-4 max-h-full overflow-y-auto modal-enter"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-3">
+          <div className="text-accent text-lg font-bold">{title}</div>
+          <button onClick={onClose} aria-label={closeLabel} className="w-11 h-11 -mr-2 text-white text-xl">
+            <i aria-hidden="true" className="fas fa-times"></i>
+          </button>
+        </div>
+        {children}
       </div>
-      {children}
     </div>
-  </div>
-);
+  );
+};
 
 export default Sheet;

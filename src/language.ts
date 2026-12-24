@@ -13,8 +13,9 @@ const en = {
   typeMoney: 'Type the money, like 100',
   typeQuantity: 'Type the quantity, like 2.5',
   youGet: (money: string, goods: string) => `${money} gives ${goods}`,
-  itCosts: (goods: string, money: string) => `${goods} costs ${money}`,
+  itCosts: (goods: string, money: string) => `${goods}: ${money}`,
   rateSaved: (name: string) => `Saved: ${name}`,
+  pressBackAgain: 'Press back again to close',
 
   // On the screen
   rate: 'Rate',
@@ -58,6 +59,8 @@ const en = {
   deleteItem: (name: string) => `Delete ${name}`,
   deleteDigit: 'Delete last digit',
   close: 'Close',
+  soundOff: 'Turn sound off',
+  soundOn: 'Turn sound on',
 
   // The other language, written in that language
   otherLanguage: 'हिंदी',
@@ -77,8 +80,9 @@ const hi: Words = {
   typeMoney: 'कितने रुपये का? जैसे 100',
   typeQuantity: 'कितना चाहिए? जैसे 2.5',
   youGet: (money, goods) => `${money} में ${goods}`,
-  itCosts: (goods, money) => `${goods} का दाम ${money}`,
+  itCosts: (goods, money) => `${goods} के ${money}`,
   rateSaved: (name) => `सेव हो गया: ${name}`,
+  pressBackAgain: 'बंद करने के लिए फिर से दबाएँ',
 
   rate: 'भाव',
   save: 'सेव करें',
@@ -118,27 +122,11 @@ const hi: Words = {
   deleteItem: (name) => `${name} हटाएँ`,
   deleteDigit: 'आखिरी अंक मिटाएँ',
   close: 'बंद करें',
+  soundOff: 'आवाज़ बंद करें',
+  soundOn: 'आवाज़ चालू करें',
 
   otherLanguage: 'EN',
   otherLanguageName: 'Change to English'
 };
 
 export const WORDS: Record<Language, Words> = { hi, en };
-
-const KEY = 'language';
-
-export function loadLanguage(): Language {
-  try {
-    return localStorage.getItem(KEY) === 'en' ? 'en' : 'hi';
-  } catch {
-    return 'hi';
-  }
-}
-
-export function saveLanguage(language: Language): void {
-  try {
-    localStorage.setItem(KEY, language);
-  } catch {
-    // The app still works; it will just open in Hindi next time.
-  }
-}

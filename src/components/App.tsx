@@ -2,12 +2,14 @@ import React, { useState, useEffect } from "react";
 import { RobotState } from "./Robot";
 import ErrorNotification from "./ErrorNotification";
 import LogicCalculation from "./LogicCalculation";
-import { Language, WORDS, loadLanguage, saveLanguage } from "../language";
+import { Language, WORDS } from "../language";
+import { loadSetting, saveSetting } from "../settings";
 
 export default function ChatCalculator() {
   const [robotState, setRobotState] = useState<RobotState>('idle');
-  const [language, setLanguage] = useState<Language>(loadLanguage);
+  const [language, setLanguage] = useState<Language>(() => (loadSetting('language') === 'en' ? 'en' : 'hi'));
   const t = WORDS[language];
+  const [isSoundOn, setIsSoundOn] = useState(() => loadSetting('sound') !== 'off');
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   
   // Custom Notification State
@@ -22,7 +24,14 @@ export default function ChatCalculator() {
   const switchLanguage = () => {
     const next = language === 'hi' ? 'en' : 'hi';
     setLanguage(next);
-    saveLanguage(next);
+    saveSetting('language', next);
+  };
+
+  const switchSound = () => {
+    const next = !isSoundOn;
+    setIsSoundOn(next);
+    saveSetting('sound', next ? 'on' : 'off');
+    playRetroSound('confirm', next);
   };
 
   // Monitor online/offline status
@@ -59,7 +68,8 @@ export default function ChatCalculator() {
 
   const audioContextRef = React.useRef<AudioContext | null>(null);
 
-  const playRetroSound = (type: 'beep' | 'confirm' | 'success' | 'select' | 'error' | 'swoosh' | 'digital' | 'laser' | 'coin' | 'reset') => {
+  const playRetroSound = (type: 'beep' | 'confirm' | 'success' | 'select' | 'error' | 'swoosh' | 'digital' | 'laser' | 'coin' | 'reset', isOn = isSoundOn) => {
+    if (!isOn) return;
     try {
       if (!audioContextRef.current) {
         audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -197,6 +207,8 @@ export default function ChatCalculator() {
         <LogicCalculation
           t={t}
           onSwitchLanguage={switchLanguage}
+          isSoundOn={isSoundOn}
+          onSwitchSound={switchSound}
           robotState={robotState}
           isOnline={isOnline}
           playRetroSound={playRetroSound}

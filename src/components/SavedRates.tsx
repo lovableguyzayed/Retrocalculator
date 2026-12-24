@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useBackButton } from "../backButton";
 import type { Words } from "../language";
 import { SavedRate, rateKey, rateText } from "../savedRates";
 
@@ -11,6 +12,7 @@ interface SavedRatesProps {
 
 const SavedRates: React.FC<SavedRatesProps> = ({ t, rates, onSelect, onDelete }) => {
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
+  useBackButton(() => setConfirmingKey(null), confirmingKey !== null);
 
   return (
     <div className="space-y-2">

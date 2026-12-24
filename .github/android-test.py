@@ -4,11 +4,15 @@ written on the screen, taps it, and checks what appears. Run by build-apk.yml.
     python3 android-test.py app-debug.apk
 """
 import base64
+import json
 import re
 import subprocess
 import sys
 import time
+import urllib.request
 import xml.etree.ElementTree as ET
+
+import websocket
 
 APP = "com.retro.calculator"
 failures = 0
@@ -76,6 +80,36 @@ def picture(name):
         pass
 
 
+def page(javascript):
+    """The value of an expression inside the app's page (debug builds allow it)."""
+    pid = adb("shell", "pidof", APP).strip()
+    adb("forward", "tcp:9222", f"localabstract:webview_devtools_remote_{pid}")
+    with urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=20) as answer:
+        address = json.load(answer)[0]["webSocketDebuggerUrl"]
+    connection = websocket.create_connection(address, timeout=20, suppress_origin=True)
+    connection.send(json.dumps({"id": 1, "method": "Runtime.evaluate",
+                                "params": {"expression": javascript, "returnByValue": True}}))
+    result = json.loads(connection.recv())
+    connection.close()
+    return result["result"]["result"].get("value")
+
+
+def pull(selector, dx, dy):
+    """Drags a part of the page with a finger."""
+    x, y, scale = page(f"(() => {{ const r = document.querySelector('{selector}').getBoundingClientRect();"
+                       " return [r.x + r.width / 2, r.y + r.height / 2, devicePixelRatio] })()")
+    top = page_top()
+    adb("shell", "input", "swipe", *(str(int(n)) for n in
+        (x * scale, y * scale + top, (x + dx) * scale, (y + dy) * scale + top, 700)))
+    time.sleep(0.3)
+
+
+def page_top():
+    # The page starts below the status bar.
+    sizes = re.search(r"type=statusBars frame=\[0,0\]\[\d+,(\d+)\]", adb("shell", "dumpsys", "window"))
+    return int(sizes.group(1)) if sizes else 0
+
+
 def back():
     adb("shell", "input", "keyevent", "BACK")
     time.sleep(0.8)
@@ -97,11 +131,13 @@ def is_microphone_on():
 print(adb("install", "-r", sys.argv[1]).strip())
 print("Android", adb("shell", "getprop", "ro.build.version.release").strip(), "| WebView",
       re.findall(r"Current WebView package.*?: (.*)", adb("shell", "dumpsys", "webviewupdate"))[:1])
-adb("shell", "svc", "wifi", "disable")
-adb("shell", "svc", "data", "disable")
+adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
+time.sleep(3)
 
 open_app()
 check("the app opens without internet", find("भाव कैलकुलेटर के बारे में", seconds=60) is not None)
+check("there really is no internet", find("ऑफ़लाइन") is not None and page("navigator.onLine") is False)
+page("window.presses = []; document.addEventListener('backbutton', () => presses.push(Math.round(performance.now())))")
 time.sleep(4)
 picture("1-start")
 for key in ["4", "2", "आगे", "1", "0", "0"]:
@@ -113,6 +149,12 @@ tap("भाव कैलकुलेटर के बारे में")
 tap("रोबोट की मस्ती")
 check("the robot room opens", find("मेरे हाथ, पैर या सिर पकड़कर मोड़ें") is not None)
 picture("3-room")
+elbow = "document.querySelector('[data-joint=shoulderL]').getAttribute('transform')"
+straight = page(elbow)
+pull("[data-grab=handL]", -10, -120)
+check(f"a finger bends the robot: {straight} -> {page(elbow)}", page(elbow) != straight)
+picture("3-room-bent")
+tap("सीधा करें", exact=True)
 tap("नाच", exact=True)
 check("it dances", find("देखिए मेरा नाच!") is not None)
 picture("4-dance")
@@ -125,6 +167,7 @@ picture("5-permission")
 tap(allow)
 check("the robot listens", find("कुछ बोलिए") is not None or find("सुन रहा हूँ", seconds=2) is not None)
 print("     microphone in use:", is_microphone_on())
+print("     sound mode:", re.findall(r"(?i)^.*\bmode\b.*(?:NORMAL|COMMUNICATION).*$", adb("shell", "dumpsys", "audio"), re.M)[:4])
 picture("6-listening")
 adb("shell", "input", "keyevent", "HOME")
 time.sleep(2)
@@ -133,7 +176,21 @@ open_app()
 check("back in the app, the robot rests", find("मेरे हाथ, पैर या सिर पकड़कर मोड़ें") is not None)
 
 back()
+print("     reports of one press of the back button:", page("presses.join()"))
 check("back button: the room closes, the answer is still there", is_in_front() and find("2.381 किलो") is not None)
+
+tap("भाव कैलकुलेटर के बारे में")
+tap("माल पकड़ो")
+tap("शुरू करें", exact=True)
+time.sleep(1)
+for _ in range(3):
+    pull("[data-robot]", 90, 0)
+    pull("[data-robot]", -90, 0)
+picture("7-game")
+check("the game runs to its end", find("खेल खत्म", seconds=60) is not None)
+tap("हिसाब पर लौटें", exact=True)
+check("after the game the answer is still there", find("2.381 किलो") is not None)
+
 back()
 check("back again: the app asks first", is_in_front() and find("बंद करने के लिए फिर से दबाएँ", seconds=2) is not None)
 time.sleep(4)

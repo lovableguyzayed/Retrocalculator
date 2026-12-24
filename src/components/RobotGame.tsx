@@ -1,4 +1,4 @@
-import React, { useEffect, useReducer, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import Robot, { RobotState } from "./Robot";
 import type { RetroSound } from "./LogicCalculation";
 import { useBackButton } from "../backButton";
@@ -164,7 +164,8 @@ const RobotGame: React.FC<RobotGameProps> = ({ t, onClose, playRetroSound, trigg
     g.pops = g.pops.filter(pop => pop.age < POP_SECONDS);
   };
 
-  useEffect(() => {
+  // A layout effect, so that it stops in the same moment as the game is closed.
+  useLayoutEffect(() => {
     if (phase !== 'playing') return;
     let before = performance.now();
     let frame = requestAnimationFrame(function tick(now) {

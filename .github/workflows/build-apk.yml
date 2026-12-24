@@ -149,8 +149,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Install ImageMagick, to put small pictures in the log
-        run: sudo apt-get update -q && sudo apt-get install -yq imagemagick
+      # Small pictures for the log, and a way to look inside the app's page.
+      - name: Install test tools
+        run: sudo apt-get update -q && sudo apt-get install -yq imagemagick python3-websocket
 
       - name: Use the app on Android 16
         uses: reactivecircus/android-emulator-runner@v2
@@ -160,7 +161,7 @@ jobs:
           arch: x86_64
           profile: pixel_5
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-          script: python3 .github/android-test.py "$(find apk -name '*.apk')"
+          script: /usr/bin/python3 .github/android-test.py "$(find apk -name '*.apk')"
 
       - name: Upload pictures
         if: always()

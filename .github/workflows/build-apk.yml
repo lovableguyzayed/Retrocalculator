@@ -96,7 +96,7 @@ jobs:
       - name: Show app details
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          "$AAPT" dump badging "${{ steps.apk.outputs.path }}" | grep -E "^(package|minSdk|sdkVersion|targetSdk|uses-permission|uses-feature|application-label:)"
+          "$AAPT" dump badging "${{ steps.apk.outputs.path }}" | grep -E "^ *(package|minSdk|sdkVersion|targetSdk|uses-permission|uses-feature|application-label:)"
 
       # Built on every run, so that a release never fails for the first time on
       # the day it is needed.
@@ -148,6 +148,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      - name: Install ImageMagick, to put small pictures in the log
+        run: sudo apt-get update -q && sudo apt-get install -yq imagemagick
 
       - name: Use the app on Android 16
         uses: reactivecircus/android-emulator-runner@v2

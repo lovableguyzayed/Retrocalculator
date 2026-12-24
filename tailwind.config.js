@@ -6,6 +6,13 @@ export default {
   content: ['./src/**/*.{html,js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      // Phones with little height (cheap 5" phones leave ~570px for the app).
+      // The answer must stay visible above the keypad, so the rest tightens.
+      screens: {
+        short: { raw: '(max-height: 700px)' },
+        tiny: { raw: '(max-height: 600px)' },
+        mini: { raw: '(max-height: 540px)' },
+      },
       colors: {
         'bg-dark': '#0a0a1a',
         'bg-card': '#1a1a2e',

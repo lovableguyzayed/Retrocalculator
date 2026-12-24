@@ -12,9 +12,9 @@
  * the same no matter the system font setting. When there is no scaling
  * (scale ~= 1, the common case) this is a harmless no-op.
  *
- * It also owns the responsive root size: min(3.6vw, 2.15vh) clamped to
- * [12px, 17px], so the UI scales with BOTH screen width and height and never
- * grows taller than the viewport.
+ * It also owns the responsive root size: min(4.44vw, 2.5vh) clamped to
+ * [16px, 20px]. 16px is the floor so that the smallest text (text-sm) is never
+ * below 14px, which is what people can still read in a shop or in sunlight.
  */
 
 // Measure the system text scale by comparing an em-based width (affected by the
@@ -48,8 +48,8 @@ function detectFontScale(): number {
 function intendedRootPx(): number {
   const vw = document.documentElement.clientWidth || window.innerWidth || 360;
   const vh = document.documentElement.clientHeight || window.innerHeight || 640;
-  const fluid = Math.min(0.036 * vw, 0.0215 * vh); // min(3.6vw, 2.15vh)
-  return Math.max(12, Math.min(fluid, 17)); // clamp(12px, fluid, 17px)
+  const fluid = Math.min(0.0444 * vw, 0.025 * vh); // min(4.44vw, 2.5vh)
+  return Math.max(16, Math.min(fluid, 20)); // clamp(16px, fluid, 20px)
 }
 
 function applyRootSize(): void {

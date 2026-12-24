@@ -59,17 +59,15 @@
          * the root font-size is the single lever that scales every rem unit
          * (padding, fonts, header, inputs...) proportionally on every device.
          *
-         * We size it by min(vw, vh) so it scales down on SHORT screens too and
-         * never makes the layout taller than the viewport (which was making the
-         * app feel "oversized" / cut off on many devices). The cap is kept modest
-         * (17px) so large phones and tablets don't blow up.
-         *   short 360x640 -> ~13px | 390x844 -> ~14px | tablet -> 17px (capped)
+         * We size it by min(vw, vh) so it follows the smaller side of the screen.
+         * It never goes below 16px, which keeps the smallest text at 14px.
+         * src/textFit.ts sets the same value at runtime; keep the two in step.
          *
          * -webkit-text-size-adjust:100% stops mobile WebViews from auto-inflating
          * text independently of this scale.
          */
         html {
-            font-size: clamp(12px, min(3.6vw, 2.15vh), 17px);
+            font-size: clamp(16px, min(4.44vw, 2.5vh), 20px);
             -webkit-text-size-adjust: 100%;
             -moz-text-size-adjust: 100%;
                  text-size-adjust: 100%;
@@ -84,47 +82,6 @@
             scrollbar-width: none;
         }
 
-        /* Splash Screen Effects */
-        .scanlines {
-            background: linear-gradient(
-                to bottom,
-                rgba(255,255,255,0),
-                rgba(255,255,255,0) 50%,
-                rgba(0,0,0,0.2) 50%,
-                rgba(0,0,0,0.2)
-            );
-            background-size: 100% 4px;
-            position: fixed;
-            top: 0; 
-            right: 0; 
-            bottom: 0; 
-            left: 0;
-            z-index: 60;
-            pointer-events: none;
-        }
-
-        @keyframes glitch {
-            0% { text-shadow: 2px 0 #EFEFBB, -2px 0 #6B88D3; }
-            25% { text-shadow: -2px 0 #EFEFBB, 2px 0 #6B88D3; }
-            50% { text-shadow: 2px 0 #EFEFBB, -2px 0 #6B88D3; }
-            75% { text-shadow: -2px 0 #EFEFBB, 2px 0 #6B88D3; }
-            100% { text-shadow: 2px 0 #EFEFBB, -2px 0 #6B88D3; }
-        }
-
-        .glitch-text {
-            animation: glitch 0.5s infinite;
-        }
-
-        .crt-flicker {
-            animation: flicker 0.15s infinite;
-        }
-
-        @keyframes flicker {
-            0% { opacity: 0.97; }
-            50% { opacity: 1; }
-            100% { opacity: 0.98; }
-        }
-
         @keyframes robot-entrance {
             0% { transform: translateY(50px) scale(0.9); opacity: 0; }
             50% { transform: translateY(-10px) scale(1.05); opacity: 0.8; }
@@ -132,7 +89,7 @@
         }
 
         /* 360 degree rotation animation for rate confirmation */
-        .robot-confirm-rate {
+        .robot-container.robot-confirm-rate {
             animation: confirm-spin-360 1.5s ease-in-out 1;
         }
 
@@ -205,21 +162,6 @@
             50% { box-shadow: 0 0 30px #EFEFBB, inset 0 0 20px rgba(239, 239, 187, 0.5); }
         }
 
-        @keyframes logo-glow {
-            0%, 100% { text-shadow: 0 0 15px #6B88D3; }
-            50% { text-shadow: 0 0 30px #EFEFBB, 0 0 45px #6B88D3; }
-        }
-
-        @keyframes subtitle-fade {
-            0% { opacity: 0; transform: translateY(15px); }
-            100% { opacity: 1; transform: translateY(0px); }
-        }
-
-        @keyframes button-pulse {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(1.03); }
-        }
-
         .robot-container {
             animation: robot-entrance 2s ease-out, robot-float 4s ease-in-out 2s infinite;
         }
@@ -245,18 +187,6 @@
 
         .robot-chest {
             animation: chest-glow 3s ease-in-out infinite;
-        }
-
-        .logo-text {
-            animation: logo-glow 4s ease-in-out infinite;
-        }
-
-        .subtitle-text {
-            animation: subtitle-fade 1s ease-out 1s both;
-        }
-
-        .enter-button {
-            animation: button-pulse 2s ease-in-out 3s infinite;
         }
 
         /* Robot Animations */
@@ -466,17 +396,6 @@
             word-break: break-word;
         }
 
-        /* The dynamic system message lives here. It wraps/breaks long content so
-           text never spills sideways; vertical growth is handled by the bubble
-           (which grows to fit and only scrolls past its max-height). */
-        .header-chat {
-            width: 100%;
-            min-width: 0;
-            max-width: 100%;
-            overflow-wrap: anywhere;
-            word-break: break-word;
-        }
-
         .chat-bubble-retro::before {
             content: '';
             position: absolute;
@@ -511,8 +430,8 @@
   no network is needed. The stylesheet is now imported in src/index.tsx.
 -->
 <script src="cordova.js"></script>
-  <script type="module" crossorigin src="./assets/index-JeTA4Env.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CyX04Y6X.css">
+  <script type="module" crossorigin src="./assets/index-DWuzf4h5.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DO11_zGH.css">
 </head>
 <body>
     <div id="root"></div>

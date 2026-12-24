@@ -1,15 +1,17 @@
-// Rates the user has confirmed, kept on the phone.
+// The user's rates, kept on the phone.
 //
 // IndexedDB with "strict" durability, not localStorage: localStorage writes sit
 // in memory for several seconds, so a rate was lost when the app was closed
 // right after saving it.
 
+import { Category, Unit, unitLabel } from "./calc";
+
 export interface SavedRate {
-  name: string; // '' = the last rate that was confirmed without a name
-  category: 'weight' | 'volume';
+  name: string; // '' = the last rate that was typed without giving it a name
+  category: Category;
   price: string;
   quantity: string;
-  unit: string;
+  unit: Unit;
 }
 
 const DB_NAME = 'retro-calculator';
@@ -74,7 +76,7 @@ export function addRate(rates: SavedRate[], rate: SavedRate): SavedRate[] {
     ? rates.map(r => (rateKey(r) === rateKey(rate) ? rate : r))
     : [rate, ...rates];
   if (!rate.name) return next;
-  // Naming the rate that was just confirmed without a name: drop the nameless copy.
+  // Naming the rate that was just typed: drop the nameless copy.
   return next.filter(r => r.name || rateText(r) !== rateText(rate));
 }
 
@@ -83,5 +85,5 @@ export function removeRate(rates: SavedRate[], rate: SavedRate): SavedRate[] {
 }
 
 export function rateText(rate: SavedRate): string {
-  return `₹${rate.price} / ${rate.quantity === '1' ? '' : `${rate.quantity} `}${rate.unit}`;
+  return `₹${rate.price} / ${rate.quantity === '1' ? '' : `${rate.quantity} `}${unitLabel(rate.unit)}`;
 }

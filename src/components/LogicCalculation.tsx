@@ -1,63 +1,83 @@
-import React, { useState, useRef, useEffect } from "react";
-import { RobotState } from "./Robot";
+import React, { useEffect, useState } from "react";
+import NumberPad from "./NumberPad";
+import Robot, { RobotState } from "./Robot";
 import SavedRates from "./SavedRates";
-import { SavedRate, addRate, loadRates, removeRate, updateRates } from "../savedRates";
+import Sheet from "./Sheet";
+import { Category, UNITS, Unit, appendKey, categoryOf, costOf, formatGoods, formatMoney, goodsFor, spokenGoods, unitLabel } from "../calc";
+import { SavedRate, addRate, loadRates, rateKey, rateText, removeRate, updateRates } from "../savedRates";
 
-export type CalculatorStep = 'category' | 'base-rate' | 'calculator';
-export type UnitCategory = 'weight' | 'volume' | null;
+export type RetroSound = 'beep' | 'confirm' | 'success' | 'select' | 'reset';
+
+type Field = 'price' | 'quantity' | 'amount';
+type Mode = 'money-to-goods' | 'goods-to-money';
+type OpenSheet = 'rate-unit' | 'amount-unit' | 'name' | 'list' | null;
 
 interface LogicCalculationProps {
-  playRetroSound: (type: 'beep' | 'confirm' | 'calculate' | 'success' | 'select' | 'error' | 'swoosh' | 'digital' | 'laser' | 'coin' | 'power' | 'reset') => void;
+  robotState: RobotState;
+  isOnline: boolean;
+  playRetroSound: (type: RetroSound) => void;
   triggerHaptic: (intensity?: 'light' | 'medium' | 'heavy') => void;
-  showCustomNotification: (message: string) => void;
-  showResultNotification: (message: string) => void;
   triggerRobotAnimation: (animation: RobotState) => void;
-  updateSystemMessage: (html: string) => void;
-  onSyncState: (data: { currentStep: CalculatorStep; unitRate: number; baseUnit: string; rateName: string }) => void;
-  activeInputId: string | null;
-  onInputFocus: (id: string, currentVal: string, onChange: (val: string) => void) => void;
+  showCustomNotification: (message: string) => void;
 }
 
+const BASE_UNIT: Record<Category, Unit> = { weight: 'kg', volume: 'l' };
+
+const toNumber = (text: string) => parseFloat(text) || 0;
+
 const LogicCalculation: React.FC<LogicCalculationProps> = ({
+  robotState,
+  isOnline,
   playRetroSound,
   triggerHaptic,
-  showCustomNotification,
-  showResultNotification,
   triggerRobotAnimation,
-  updateSystemMessage,
-  onSyncState,
-  activeInputId,
-  onInputFocus
+  showCustomNotification
 }) => {
-  const [currentStep, setCurrentStep] = useState<CalculatorStep>('category');
-  const [selectedCategory, setSelectedCategory] = useState<UnitCategory>(null);
-  
-  // Rates saved on this phone
   const [savedRates, setSavedRates] = useState<SavedRate[]>([]);
-  const [rateName, setRateName] = useState<string>('');
 
-  // Base rate configuration
-  const [basePrice, setBasePrice] = useState<string>('');
-  const [baseQuantity, setBaseQuantity] = useState<string>('');
-  const [baseUnit, setBaseUnit] = useState<string>('kg');
-  const [unitRate, setUnitRate] = useState<number>(0);
-  
-  // Calculator inputs
-  const [calcPrice, setCalcPrice] = useState<string>('');
-  const [calcQuantity, setCalcQuantity] = useState<string>('');
-  const [calcUnit, setCalcUnit] = useState<string>('kg');
-  const [priceResult, setPriceResult] = useState<string>('');
-  const [quantityResult, setQuantityResult] = useState<string>('');
-  
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [calculatorTab, setCalculatorTab] = useState<'price-to-quantity' | 'quantity-to-price' | null>(null);
-  
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  // The rate: ₹price for quantity unit
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [unit, setUnit] = useState<Unit>('kg');
 
-  // Sync state with parent for Robot display
-  useEffect(() => {
-    onSyncState({ currentStep, unitRate, baseUnit, rateName });
-  }, [currentStep, unitRate, baseUnit, rateName, onSyncState]);
+  // What to work out with it
+  const [mode, setMode] = useState<Mode>('money-to-goods');
+  const [amount, setAmount] = useState('');
+  const [amountUnit, setAmountUnit] = useState<Unit>('kg');
+
+  // The keypad types into this box. A box that was just opened shows its old
+  // number selected, and the first digit replaces it.
+  const [activeField, setActiveField] = useState<Field>('price');
+  const [replaceOnType, setReplaceOnType] = useState(false);
+
+  const [openSheet, setOpenSheet] = useState<OpenSheet>(null);
+  const [nameDraft, setNameDraft] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const category = categoryOf(unit);
+  // The empty quantity box shows a "1", so empty means 1.
+  const rate = { price: toNumber(price), quantity: quantity === '' ? 1 : toNumber(quantity), unit };
+  const hasRate = rate.price > 0 && rate.quantity > 0;
+  const currentRate: SavedRate = { name, category, price: String(rate.price), quantity: String(rate.quantity), unit };
+  const currentText = rateText(currentRate);
+  const isSaved = name !== '' && savedRates.some(r => rateKey(r) === rateKey(currentRate) && rateText(r) === currentText);
+  const isUpdate = name !== '' && savedRates.some(r => rateKey(r) === rateKey(currentRate));
+
+  // The answer is always worked out from what is on the screen, never stored,
+  // so it cannot be left over from an earlier rate.
+  const amountValue = toNumber(amount);
+  let answer = '';
+  let spoken = '';
+  if (hasRate && amountValue > 0) {
+    if (mode === 'money-to-goods') {
+      const goods = goodsFor(amountValue, rate);
+      answer = formatGoods(goods.value, goods.unit);
+      spoken = spokenGoods(goods.value, goods.unit);
+    } else {
+      answer = formatMoney(costOf(amountValue, amountUnit, rate));
+    }
+  }
 
   useEffect(() => {
     loadRates()
@@ -65,846 +85,364 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
       .catch(() => showCustomNotification('Could not open your saved rates. Please close the app and open it again.'));
   }, []);
 
-  // A result only holds for the exact inputs it was calculated from. As soon as
-  // the rate, unit or entered value changes, drop it so an old answer can never
-  // be read against a new rate.
+  // Remember a rate even if the user never names it.
   useEffect(() => {
-    setQuantityResult('');
-  }, [unitRate, baseUnit, calcPrice]);
+    if (!hasRate || name) return;
+    const timer = setTimeout(() => {
+      updateRates(rates => (rates.some(r => r.name && rateText(r) === currentText) ? rates : addRate(rates, currentRate)))
+        .then(setSavedRates)
+        .catch(() => {}); // already reported when the saved rates were opened
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [hasRate, name, currentText]);
 
+  // Let the robot react once the user stops typing.
   useEffect(() => {
-    setPriceResult('');
-  }, [unitRate, baseUnit, calcQuantity, calcUnit]);
+    if (!answer) return;
+    const timer = setTimeout(() => triggerRobotAnimation(mode === 'money-to-goods' ? 'excited' : 'celebrating'), 700);
+    return () => clearTimeout(timer);
+  }, [answer]);
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
+  const fields: Record<Field, [string, (value: string) => void]> = {
+    price: [price, setPrice],
+    quantity: [quantity, setQuantity],
+    amount: [amount, setAmount]
+  };
 
-  const selectCategory = (category: UnitCategory) => {
-    playRetroSound('digital');
-    triggerHaptic('light');
-    setSelectedCategory(category);
-    setCurrentStep('base-rate');
-    
-    // Start clean: the unit goes back to kg/l below, so keeping the old numbers
-    // would silently turn "42 per 1000 g" into "42 per 1000 kg".
-    setRateName('');
-    setBasePrice('');
-    setBaseQuantity('');
-    setCalcPrice('');
-    setCalcQuantity('');
-    
-    if (category === 'weight') {
-      triggerRobotAnimation('weight-mode');
-      setBaseUnit('kg');
-      setCalcUnit('kg');
+  const openField = (field: Field) => {
+    setActiveField(field);
+    setReplaceOnType(true);
+    setNotice('');
+  };
+
+  const typeKey = (key: string) => {
+    playRetroSound('beep');
+    const [value, setValue] = fields[activeField];
+    setValue(appendKey(replaceOnType ? '' : value, key));
+    setReplaceOnType(false);
+    setNotice('');
+  };
+
+  const deleteDigit = () => {
+    playRetroSound('beep');
+    const [value, setValue] = fields[activeField];
+    setValue(value.slice(0, -1));
+    setReplaceOnType(false);
+    setNotice('');
+  };
+
+  const clearField = () => {
+    playRetroSound('reset');
+    triggerRobotAnimation('glitching');
+    fields[activeField][1]('');
+    setNotice('');
+  };
+
+  const goToNextField = () => {
+    playRetroSound('confirm');
+    openField(activeField === 'amount' ? 'price' : 'amount');
+    triggerRobotAnimation('thinking');
+  };
+
+  const changeMode = (next: Mode) => {
+    if (next === mode) return;
+    playRetroSound('beep');
+    triggerRobotAnimation('processing');
+    setMode(next);
+    setAmount(''); // ₹100 must not turn into 100 kg
+    openField('amount');
+  };
+
+  // Everything that depends on kg versus litre changes together.
+  const changeRateUnit = (next: Unit) => {
+    const nextCategory = categoryOf(next);
+    playRetroSound('select');
+    setUnit(next);
+    if (nextCategory !== category) {
+      setAmountUnit(BASE_UNIT[nextCategory]);
+      if (mode === 'goods-to-money') setAmount('');
+      triggerRobotAnimation(nextCategory === 'weight' ? 'weight-mode' : 'volume-mode');
     } else {
-      triggerRobotAnimation('volume-mode');
-      setBaseUnit('l');
-      setCalcUnit('l');
+      triggerRobotAnimation('nodding');
     }
-    
-    // Add chatty robot response for category selection
-    const categoryResponse = category === 'weight' ? 
-      "Excellent choice! Weight calculations are perfect for solid items like grains, spices, or produce. Let's set up your rate!" :
-      "Great selection! Volume calculations work wonderfully for liquids like oil, milk, or any fluid measurements. Let's configure your rate!";
-    
-    setTimeout(() => {
-        updateSystemMessage(`
-          🤖 ${categoryResponse}<br />
-          <span class="text-accent font-bold">Let's configure your ${category} calculations!</span><br />
-          <span class="text-xs opacity-80">Enter your base price and quantity below.</span>
-        `);
-    }, 500);
-    
-    // The weight-mode / volume-mode cue above now plays (it used to be
-    // instantly overridden by an 'excited' trigger here).
+    setNotice('');
+    setOpenSheet(null);
   };
 
-  const setBaseRate = () => {
-    const price = parseFloat(basePrice);
-    // The empty box shows a "1", so an empty quantity means 1.
-    const quantityText = baseQuantity === '' ? '1' : baseQuantity;
-    const quantity = parseFloat(quantityText);
-    
-    if (!price || !quantity || price <= 0 || quantity <= 0 || isNaN(price) || isNaN(quantity)) {
-      showCustomNotification('Please enter valid positive numbers for both price and quantity');
-      return;
-    }
-    
-    const rate = price / quantity;
-    const name = rateName.trim();
-    setRateName(name);
-    setBaseQuantity(quantityText);
-    setUnitRate(rate);
-    setCurrentStep('calculator');
-
-    const saved: SavedRate = {
-      name,
-      category: selectedCategory === 'volume' ? 'volume' : 'weight',
-      price: String(price),
-      quantity: String(quantity),
-      unit: baseUnit
-    };
-    updateRates(rates => addRate(rates, saved))
-      .then(setSavedRates)
-      .catch(() => showCustomNotification('This rate could not be saved on the phone. You can still calculate with it now.'));
-
-    // Replace the previous calculation's message, which quoted the old rate.
-    updateSystemMessage(`
-      🤖 Rate saved: ₹${price} for ${quantity} ${baseUnit}.<br />
-      <span class="text-accent font-bold">Now choose what you want to calculate</span>
-    `);
-
-    playRetroSound('success');
-    triggerHaptic('medium');
-    
-    // Rate confirmed: play the purpose-built 360° confirm spin, then celebrate.
-    setTimeout(() => {
-      triggerRobotAnimation('confirm-rate');
-    }, 50);
-    setTimeout(() => {
-      triggerRobotAnimation('dancing');
-    }, 1700);
-  };
-
-  // One tap on a saved rate skips the whole rate setup.
-  const selectSavedRate = (saved: SavedRate) => {
-    playRetroSound('success');
+  const selectRate = (saved: SavedRate) => {
     triggerHaptic('light');
-    setSelectedCategory(saved.category);
-    setRateName(saved.name);
-    setBasePrice(saved.price);
-    setBaseQuantity(saved.quantity);
-    setBaseUnit(saved.unit);
-    setUnitRate(parseFloat(saved.price) / parseFloat(saved.quantity));
-    setCalcPrice('');
-    setCalcQuantity('');
-    setCalcUnit(saved.category === 'weight' ? 'kg' : 'l');
-    setCalculatorTab(null);
-    setCurrentStep('calculator');
-    updateSystemMessage(`
-      🤖 Rate: ₹${saved.price} for ${saved.quantity} ${saved.unit}.<br />
-      <span class="text-accent font-bold">Now choose what you want to calculate</span>
-    `);
-    triggerRobotAnimation('nodding');
+    changeRateUnit(saved.unit);
+    setName(saved.name);
+    setPrice(saved.price);
+    setQuantity(saved.quantity);
+    openField('amount');
   };
 
-  const deleteSavedRate = (saved: SavedRate) => {
+  const startNewRate = () => {
+    playRetroSound('reset');
+    triggerRobotAnimation('teleporting');
+    setName('');
+    setPrice('');
+    setQuantity('');
+    // Back to kg: after a "per 100 g" item, ₹80 for flour must not mean ₹80 per g.
+    setUnit('kg');
+    setAmount('');
+    setAmountUnit('kg');
+    openField('price');
+  };
+
+  const saveRate = (newName: string) => {
+    const saved = { ...currentRate, name: newName };
+    setOpenSheet(null);
+    updateRates(rates => addRate(rates, saved))
+      .then(rates => {
+        setSavedRates(rates);
+        setName(newName);
+        setNotice(`${newName} saved: ${rateText(saved)}`);
+        playRetroSound('success');
+        triggerHaptic('medium');
+        triggerRobotAnimation('confirm-rate');
+        setTimeout(() => triggerRobotAnimation('dancing'), 1700);
+      })
+      .catch(() => showCustomNotification('This rate could not be saved on the phone. You can still calculate with it now.'));
+  };
+
+  const deleteRate = (saved: SavedRate) => {
     playRetroSound('reset');
     updateRates(rates => removeRate(rates, saved))
       .then(setSavedRates)
       .catch(() => showCustomNotification('This rate could not be deleted. Please try again.'));
   };
 
-  return (
-    <div className="w-1/2 h-full bg-bg-card p-4 pt-4 relative overflow-y-auto z-20 flex flex-col" style={{ zIndex: 10 }}>
-      
-      {/* Step 1: Category Selection */}
-      {currentStep === 'category' && (
-        <div className="space-y-4 mt-4 flex-1">
-          {savedRates.length > 0 && (
-            <SavedRates rates={savedRates} onSelect={selectSavedRate} onDelete={deleteSavedRate} />
-          )}
-          <div className="text-accent font-bold text-sm mb-6 flex items-center tracking-wide">
-            <i className="fas fa-list-ul mr-2 text-base"></i>
-            {savedRates.length > 0 ? 'ADD NEW RATE' : 'SELECT UNIT CATEGORY'}
-          </div>
-          <div className="space-y-4">
-            <button 
-              onClick={() => selectCategory('weight')} 
-              className="btn-retro w-full p-4 rounded-lg text-white font-bold text-sm flex items-center group hover:scale-[1.02] transition-transform"
-            >
-              <div className="w-12 h-12 bg-gradient-to-br from-accent to-primary rounded-lg flex items-center justify-center mr-4 border-2 border-dark-blue shadow-md">
-                <i className="fas fa-weight-hanging text-dark-blue text-lg"></i>
-              </div>
-              <div className="flex-1 text-left">
-                <div className="font-bold text-base tracking-wide">WEIGHT</div>
-                <div className="text-xs opacity-90 font-medium">kilogram / gram</div>
-              </div>
-              <div className="w-5 h-5 rounded-full bg-accent/20 border border-accent/50 flex items-center justify-center ml-3">
-                <i className="fas fa-chevron-right text-xs text-accent"></i>
-              </div>
-            </button>
-            <button 
-              onClick={() => selectCategory('volume')} 
-              className="btn-retro w-full p-4 rounded-lg text-white font-bold text-sm flex items-center group hover:scale-[1.02] transition-transform"
-            >
-              <div className="w-12 h-12 bg-gradient-to-br from-accent to-primary rounded-lg flex items-center justify-center mr-4 border-2 border-dark-blue shadow-md">
-                <i className="fas fa-flask text-dark-blue text-lg"></i>
-              </div>
-              <div className="flex-1 text-left">
-                <div className="font-bold text-base tracking-wide">VOLUME</div>
-                <div className="text-xs opacity-90 font-medium">litre / millilitre</div>
-              </div>
-              <div className="w-5 h-5 rounded-full bg-accent/20 border border-accent/50 flex items-center justify-center ml-3">
-                <i className="fas fa-chevron-right text-xs text-accent"></i>
-              </div>
-            </button>
-          </div>
-        </div>
-      )}
-      
-      {/* Step 2: Base Rate Setup */}
-      {currentStep === 'base-rate' && (
-        <div className="space-y-4 mt-2 flex-1">
-          <button
-            onClick={() => {
-              setCurrentStep('category');
-              setSelectedCategory(null);
-            }}
-            className="flex items-center text-accent hover:text-primary transition-colors text-sm font-medium mb-3"
-          >
-            <i className="fas fa-arrow-left mr-2"></i>
-            Back to Categories
-          </button>
-          <div className="text-accent font-bold text-sm mb-3 flex items-center tracking-wide">
-            <i className="fas fa-cogs mr-2 text-base"></i>
-            BASE RATE CONFIG
-          </div>
-          <div className={`retro-panel rounded-lg p-4 space-y-4 ${activeInputId ? 'opacity-50 pointer-events-none' : ''}`}>
-            <div>
-              <label htmlFor="rateName" className="text-primary font-bold text-xs block mb-2 tracking-wide uppercase">Item Name (optional):</label>
-              <input
-                id="rateName"
-                type="text"
-                value={rateName}
-                maxLength={24}
-                autoComplete="off"
-                enterKeyHint="done"
-                placeholder={selectedCategory === 'volume' ? 'Milk' : 'Rice'}
-                onChange={(e) => setRateName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                className="input-retro w-full p-3 rounded-lg text-white text-base font-bold placeholder:text-gray-500 placeholder:font-normal"
-              />
-            </div>
-            <div>
-              <label className="text-primary font-bold text-xs block mb-2 tracking-wide uppercase">Enter Base Price (₹):</label>
-              <div 
-                onClick={() => onInputFocus('basePrice', basePrice, setBasePrice)}
-                className={`input-retro w-full p-3 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 transition-all cursor-pointer flex items-center justify-between ${activeInputId === 'basePrice' ? 'border-accent shadow-[0_0_15px_rgba(239,239,187,0.5)] scale-[1.02] opacity-100 pointer-events-auto' : 'border-primary'}`}
-              >
-                <span>{basePrice || <span className="text-gray-500 font-normal">0.00</span>}</span>
-                <i className="fas fa-keyboard text-xs opacity-50"></i>
-              </div>
-            </div>
-            <div className="space-y-4">
-              <div>
-                <label className="text-primary font-bold text-xs block mb-2 tracking-wide uppercase">Enter Quantity:</label>
-                <div 
-                  onClick={() => onInputFocus('baseQuantity', baseQuantity, setBaseQuantity)}
-                  className={`input-retro w-full p-3 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 transition-all cursor-pointer flex items-center justify-between ${activeInputId === 'baseQuantity' ? 'border-accent shadow-[0_0_15px_rgba(239,239,187,0.5)] scale-[1.02] opacity-100 pointer-events-auto' : 'border-primary'}`}
-                >
-                  <span>{baseQuantity || <span className="text-gray-500 font-normal">1</span>}</span>
-                  <i className="fas fa-keyboard text-xs opacity-50"></i>
-                </div>
-              </div>
-              
-              <div>
-                <label className="text-primary font-bold text-xs block mb-2 tracking-wide uppercase">Select Unit:</label>
-                <div className="relative" ref={dropdownRef}>
-                  <button
-                    onClick={() => {
-                      setIsDropdownOpen(!isDropdownOpen);
-                      triggerRobotAnimation('scanning');
-                    }}
-                    className="input-retro w-full p-3 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 border-primary focus:border-accent focus:outline-none transition-colors flex items-center justify-between"
-                  >
-                    <span>{baseUnit}</span>
-                    <i className={`fas fa-chevron-${isDropdownOpen ? 'up' : 'down'} text-xs`}></i>
-                  </button>
-                  
-                  {isDropdownOpen && (
-                    <div className="absolute top-full left-0 w-full bg-gradient-to-r from-bg-card to-bg-dark border-2 border-primary rounded-lg shadow-lg z-[1000] mt-1">
-                      {selectedCategory === 'weight' ? (
-                        <>
-                          <button
-                            onClick={() => {
-                              setBaseUnit('g');
-                              setIsDropdownOpen(false);
-                              triggerRobotAnimation('nodding');
-                              setTimeout(() => updateSystemMessage(`
-                                  🤖 Nice choice! Grams selected.<br />
-                                  <span class="text-accent font-bold">Perfect for precise small measurements like spices!</span><br />
-                                  <span class="text-xs opacity-80">Great for detailed calculations!</span>
-                              `), 300);
-                            }}
-                            className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${baseUnit === 'g' ? 'bg-primary/30' : ''}`}
-                          >
-                            g (gram)
-                          </button>
-                          <button
-                            onClick={() => {
-                              setBaseUnit('kg');
-                              setIsDropdownOpen(false);
-                              triggerRobotAnimation('nodding');
-                              setTimeout(() => updateSystemMessage(`
-                                  <div class="mb-1">🤖 Perfect! Kilogram selected.</div>
-                                  <div class="mb-1">Great standard unit for most weight calculations!</div>
-                                  <div>Very practical choice!</div>
-                              `), 300);
-                            }}
-                            className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${baseUnit === 'kg' ? 'bg-primary/30' : ''}`}
-                          >
-                            kg (kilogram)
-                          </button>
-                          <button
-                            onClick={() => {
-                              setBaseUnit('quintal');
-                              setIsDropdownOpen(false);
-                              triggerRobotAnimation('nodding');
-                              setTimeout(() => updateSystemMessage(`
-                                  <div class="mb-1">🤖 Impressive! Quintal selected.</div>
-                                  <div class="mb-1">Perfect for bulk agricultural products!</div>
-                                  <div>Excellent for wholesale calculations!</div>
-                              `), 300);
-                            }}
-                            className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${baseUnit === 'quintal' ? 'bg-primary/30' : ''}`}
-                          >
-                            quintal
-                          </button>
-                          <button
-                            onClick={() => {
-                              setBaseUnit('ton');
-                              setIsDropdownOpen(false);
-                              triggerRobotAnimation('nodding');
-                              setTimeout(() => updateSystemMessage(`
-                                  <div class="mb-1">🤖 Wow! Ton selected.</div>
-                                  <div class="mb-1">For heavy-duty industrial calculations!</div>
-                                  <div>Perfect for construction materials!</div>
-                              `), 300);
-                            }}
-                            className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${baseUnit === 'ton' ? 'bg-primary/30' : ''}`}
-                          >
-                            ton
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            onClick={() => {
-                              setBaseUnit('ml');
-                              setIsDropdownOpen(false);
-                              triggerRobotAnimation('nodding');
-                              setTimeout(() => updateSystemMessage(`
-                                  <div class="mb-1">🤖 Smart choice! Milliliters selected.</div>
-                                  <div class="mb-1">Perfect for medicines and precise liquids!</div>
-                                  <div>Very accurate measurements!</div>
-                              `), 300);
-                            }}
-                            className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${baseUnit === 'ml' ? 'bg-primary/30' : ''}`}
-                          >
-                            ml (milliliter)
-                          </button>
-                          <button
-                            onClick={() => {
-                              setBaseUnit('l');
-                              setIsDropdownOpen(false);
-                              triggerRobotAnimation('nodding');
-                              setTimeout(() => updateSystemMessage(`
-                                  <div class="mb-1">🤖 Excellent! Liters selected.</div>
-                                  <div class="mb-1">Ideal for everyday liquids like milk and oil!</div>
-                                  <div>A very practical standard unit!</div>
-                              `), 300);
-                            }}
-                            className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${baseUnit === 'l' ? 'bg-primary/30' : ''}`}
-                          >
-                            l (liter)
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            <div className="space-y-3">
-              <button 
-                onClick={setBaseRate}
-                className="btn-retro w-full p-3 rounded-lg text-white font-bold text-sm tracking-wide hover:scale-[1.02] transition-transform"
-              >
-                <i className="fas fa-check-circle mr-2"></i>
-                CONFIRM RATE
-              </button>
-              <button 
-                onClick={() => {
-                  playRetroSound('reset');
-                  setRateName('');
-                  setBasePrice('');
-                  setBaseQuantity('');
-                  setBaseUnit(selectedCategory === 'weight' ? 'kg' : 'l');
-                  triggerRobotAnimation('glitching');
-                }}
-                className="w-full py-2 px-4 rounded-lg bg-gradient-to-r from-gray-600 to-gray-700 text-white text-xs font-medium hover:from-accent hover:to-accent/80 transition-all duration-200 flex items-center justify-center space-x-2"
-              >
-                <i className="fas fa-undo-alt"></i>
-                <span>CLEAR VALUES</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      
-      {/* Step 3: Calculator */}
-      {currentStep === 'calculator' && (
-        <div className="space-y-4">
-          
-          {calculatorTab === null && (
-            <div className="grid grid-cols-1 gap-4 max-w-md mx-auto">
-              <button
-                onClick={() => setCurrentStep('base-rate')}
-                className="flex items-center text-accent hover:text-primary transition-colors text-sm font-medium mb-3"
-              >
-                <i className="fas fa-arrow-left mr-2"></i>
-                Back to Rate Config
-              </button>
-              <button
-                onClick={() => {
-                  playRetroSound('beep');
-                  setCalculatorTab('price-to-quantity');
-                  triggerRobotAnimation('processing');
-                  setTimeout(() => {
-                      updateSystemMessage(`
-                        🤖 Price Calculator activated!<br />
-                        <span class="text-accent font-bold">Enter your budget to find out how much you can buy</span><br />
-                        <span class="text-xs opacity-80">Perfect for smart shopping decisions!</span>
-                      `);
-                  }, 100);
-                }}
-                className="retro-card-hover w-full p-3 rounded-lg bg-gradient-to-r from-bg-card to-bg-dark border-2 border-primary hover:border-accent transition-colors group relative overflow-hidden"
-              >
-                <div className="flex items-center">
-                  <div className="w-10 h-10 bg-gradient-to-br from-accent to-primary rounded-lg flex items-center justify-center mr-3 border-2 border-dark-blue shadow-md flex-shrink-0">
-                    <i className="fas fa-money-bill-wave text-dark-blue text-sm"></i>
-                  </div>
-                  <div className="text-left flex-1 min-w-0">
-                    <div className="font-bold text-xs tracking-wide truncate">PRICE CALCULATOR</div>
-                    <div className="text-xs opacity-90 font-medium truncate">Enter price to get quantity</div>
-                  </div>
-                  <i className="fas fa-arrow-right text-sm group-hover:translate-x-1 transition-transform flex-shrink-0 ml-2"></i>
-                </div>
-              </button>
-              
-              <button
-                onClick={() => {
-                  playRetroSound('beep');
-                  setCalculatorTab('quantity-to-price');
-                  triggerRobotAnimation('processing');
-                  setTimeout(() => {
-                      updateSystemMessage(`
-                        🤖 Quantity Calculator ready!<br />
-                        <span class="text-accent font-bold">Enter quantity to find the total cost</span><br />
-                        <span class="text-xs opacity-80">Great for bulk purchases and trading!</span>
-                      `);
-                  }, 100);
-                }}
-                className="retro-card-hover w-full p-3 rounded-lg bg-gradient-to-r from-bg-card to-bg-dark border-2 border-primary hover:border-accent transition-colors group relative overflow-hidden"
-              >
-                <div className="flex items-center">
-                  <div className="w-10 h-10 bg-gradient-to-br from-accent to-primary rounded-lg flex items-center justify-center mr-3 border-2 border-dark-blue shadow-md flex-shrink-0">
-                    <i className="fas fa-balance-scale text-dark-blue text-sm"></i>
-                  </div>
-                  <div className="text-left flex-1 min-w-0">
-                    <div className="font-bold text-xs tracking-wide truncate">QUANTITY CALCULATOR</div>
-                    <div className="text-xs opacity-90 font-medium truncate">Enter quantity to get price</div>
-                  </div>
-                  <i className="fas fa-arrow-right text-sm group-hover:translate-x-1 transition-transform flex-shrink-0 ml-2"></i>
-                </div>
-              </button>
-            </div>
-          )}
+  const open = (sheet: OpenSheet) => {
+    playRetroSound('select');
+    triggerRobotAnimation(sheet === 'list' ? 'amazed' : 'scanning');
+    setOpenSheet(sheet);
+  };
 
-          {/* Price Calculator Screen */}
-          {calculatorTab === 'price-to-quantity' && (
-            <div className="space-y-4 pb-12">
-              <button
-                onClick={() => setCalculatorTab(null)}
-                className="flex items-center text-accent hover:text-primary transition-colors text-sm font-medium mb-3"
-              >
-                <i className="fas fa-arrow-left mr-2"></i>
-                Back to Calculator Selection
-              </button>
-              <div className={`retro-panel rounded-lg p-4 space-y-4 ${activeInputId ? 'opacity-50 pointer-events-none' : ''}`}>
-                <div className="text-accent font-bold text-sm mb-4 flex items-center tracking-wide">
-                  <i className="fas fa-money-bill-wave mr-2 text-base"></i>
-                  PRICE CALCULATOR
-                </div>
-                <div>
-                  <label className="text-primary font-bold text-xs block mb-2 tracking-wide uppercase">Enter Price (₹):</label>
-                  <div 
-                    onClick={() => onInputFocus('calcPrice', calcPrice, setCalcPrice)}
-                    className={`input-retro w-full p-3 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 transition-all cursor-pointer flex items-center justify-between ${activeInputId === 'calcPrice' ? 'border-accent shadow-[0_0_15px_rgba(239,239,187,0.5)] scale-[1.02] opacity-100 pointer-events-auto' : 'border-primary'}`}
-                  >
-                    <span>{calcPrice || <span className="text-gray-500 font-normal">0.00</span>}</span>
-                    <i className="fas fa-keyboard text-xs opacity-50"></i>
-                  </div>
-                </div>
-                <div className="space-y-3">
-                  <button 
-                    onClick={() => {
-                      if (!calcPrice || parseFloat(calcPrice) <= 0 || isNaN(parseFloat(calcPrice))) {
-                        showCustomNotification('Please enter a valid price amount');
-                        return;
-                      }
+  let message: string;
+  if (notice) message = notice;
+  else if (answer) message = mode === 'money-to-goods' ? `₹${amount} gives ${answer}` : `${amount} ${unitLabel(amountUnit)} costs ${answer}`;
+  else if (rate.price > 0 && !hasRate) message = 'Quantity cannot be 0.';
+  else if (!hasRate) message = savedRates.length ? 'Tap an item, or type a new rate.' : 'Hello! Type the rate, like 42.';
+  else if (activeField !== 'amount') message = 'Now press NEXT.';
+  else message = mode === 'money-to-goods' ? 'Type the money, like 100.' : 'Type the quantity, like 2.5.';
 
-                      playRetroSound('calculate');
-                      triggerRobotAnimation('thinking'); // crunch the numbers
-                      if (calcPrice && unitRate) {
-                        const quantity = parseFloat(calcPrice) / unitRate;
-                        
-                        // Answer in the unit the user picked. Only g/ml step up to
-                        // kg/l, and amounts below 1 step down, so 119 kg stays
-                        // "119 kg" and 8.33 l stays "8.33 l".
-                        let displayQuantity = quantity;
-                        let displayUnit = baseUnit;
-                        
-                        if (selectedCategory === 'weight') {
-                          if (baseUnit === 'g') {
-                            if (quantity >= 1000) {
-                              displayQuantity = quantity / 1000;
-                              displayUnit = 'kg';
-                            }
-                          } else if (baseUnit === 'kg') {
-                            if (quantity < 1) {
-                              displayQuantity = quantity * 1000;
-                              displayUnit = 'g';
-                            }
-                          } else if (baseUnit === 'quintal') {
-                            if (quantity < 0.01) {
-                              displayQuantity = quantity * 100000;
-                              displayUnit = 'g';
-                            } else if (quantity < 1) {
-                              displayQuantity = quantity * 100;
-                              displayUnit = 'kg';
-                            }
-                          } else if (baseUnit === 'ton') {
-                            if (quantity < 0.001) {
-                              displayQuantity = quantity * 1000000;
-                              displayUnit = 'g';
-                            } else if (quantity < 1) {
-                              displayQuantity = quantity * 1000;
-                              displayUnit = 'kg';
-                            }
-                          }
-                        } else if (selectedCategory === 'volume') {
-                          if (baseUnit === 'ml') {
-                            if (quantity >= 1000) {
-                              displayQuantity = quantity / 1000;
-                              displayUnit = 'l';
-                            }
-                          } else if (baseUnit === 'l') {
-                            if (quantity < 1) {
-                              displayQuantity = quantity * 1000;
-                              displayUnit = 'ml';
-                            }
-                          }
-                        }
-                        
-                        const finalResult = selectedCategory === 'weight' ? 
-                          `${displayQuantity.toFixed(3)} ${displayUnit}` :
-                          displayQuantity >= 1 ? 
-                          `${displayQuantity.toFixed(2)} ${displayUnit}` : 
-                          `${displayQuantity.toFixed(4)} ${displayUnit}`;
-                        
-                        setQuantityResult(finalResult);
-                        showResultNotification(finalResult);
-                        
-                        setTimeout(() => {
-                            updateSystemMessage(`
-                            🤖 Excellent! For ₹${calcPrice}, you get ${finalResult}.<br />
-                            <span class="text-accent font-bold">Price calculation completed!</span><br />
-                            <span class="text-xs opacity-80">Rate: ₹${unitRate.toFixed(2)} per ${baseUnit}. Great deal!</span>
-                          `);
-                        }, 100);
+  const numberBox = (field: Field, label: string, placeholder: string, className: string) => {
+    const value = fields[field][0];
+    const isActive = activeField === field;
+    return (
+      <button
+        onClick={() => {
+          playRetroSound('select');
+          openField(field);
+        }}
+        aria-label={label}
+        aria-pressed={isActive}
+        className={`min-w-0 rounded-lg border-2 bg-bg-dark text-white font-bold flex items-center overflow-hidden ${isActive ? 'border-accent shadow-[0_0_12px_rgba(239,239,187,0.4)]' : 'border-primary'} ${className}`}
+      >
+        {value ? (
+          <span className={isActive && replaceOnType ? 'bg-primary text-bg-dark rounded px-0.5' : ''}>{value}</span>
+        ) : (
+          <span className="text-gray-400 font-normal">{placeholder}</span>
+        )}
+        {isActive && !(value && replaceOnType) && <span className="w-0.5 h-[1.1em] ml-0.5 bg-accent animate-pulse"></span>}
+      </button>
+    );
+  };
 
-                        // Let 'thinking' play, then react with delight to the result.
-                        setTimeout(() => triggerRobotAnimation('excited'), 900);
-                      }
-                    }}
-                    className="btn-retro w-full p-3 rounded-lg text-white font-bold text-sm tracking-wide hover:scale-[1.02] transition-transform"
-                  >
-                    <i className="fas fa-calculator mr-2"></i>
-                    CALCULATE QUANTITY
-                  </button>
-                  <button 
-                    onClick={() => {
-                      playRetroSound('reset');
-                      setCalcPrice('');
-                      setQuantityResult('');
-                      triggerRobotAnimation('glitching');
-                    }}
-                    className="w-full py-1.5 px-3 rounded-md bg-gradient-to-r from-gray-600 to-gray-700 text-white text-xs font-normal hover:from-accent hover:to-accent/80 transition-all duration-200 flex items-center justify-center space-x-1"
-                  >
-                    <i className="fas fa-eraser text-xs"></i>
-                    <span>CLEAR</span>
-                  </button>
-                </div>
-                {quantityResult && (
-                  <div 
-                    className="mt-3 text-center p-3 rounded bg-accent/10 border-2 border-accent animate-pulse-slow cursor-pointer hover:bg-accent/20 transition-colors group"
-                    onClick={() => {
-                      if (quantityResult) {
-                        playRetroSound('beep');
-                        showResultNotification(quantityResult);
-                      }
-                    }}
-                  >
-                    <div className="text-accent text-[10px] font-black uppercase tracking-widest mb-1 flex items-center justify-center gap-2">
-                      RESULT <i className="fas fa-expand-alt text-[10px] opacity-0 group-hover:opacity-100 transition-opacity"></i>
-                    </div>
-                    <div className="text-white text-lg font-black break-words leading-tight">{quantityResult}</div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+  const unitButton = (value: Unit, label: string, sheet: OpenSheet, className: string) => (
+    <button
+      onClick={() => open(sheet)}
+      aria-label={label}
+      className={`flex-shrink-0 rounded-lg border-2 border-primary bg-bg-card text-white font-bold flex items-center justify-center gap-1.5 px-2.5 ${className}`}
+    >
+      {unitLabel(value)}
+      <i aria-hidden="true" className="fas fa-chevron-down text-sm text-accent"></i>
+    </button>
+  );
 
-          {/* Quantity Calculator Screen */}
-          {calculatorTab === 'quantity-to-price' && (
-            <div className="space-y-4 pb-12">
-              <button
-                onClick={() => setCalculatorTab(null)}
-                className="flex items-center text-accent hover:text-primary transition-colors text-sm font-medium mb-3"
-              >
-                <i className="fas fa-arrow-left mr-2"></i>
-                Back to Calculator Selection
-              </button>
-              <div className={`retro-panel rounded-lg p-4 space-y-4 ${activeInputId ? 'opacity-50 pointer-events-none' : ''}`}>
-                <div className="text-accent font-bold text-sm mb-4 flex items-center tracking-wide">
-                  <i className="fas fa-balance-scale mr-2 text-base"></i>
-                  QUANTITY CALCULATOR
-                </div>
-                <div className="space-y-4">
-                  <div>
-                    <label className="text-primary font-bold text-xs block mb-2 tracking-wide uppercase">Enter Quantity:</label>
-                    <div 
-                      onClick={() => onInputFocus('calcQuantity', calcQuantity, setCalcQuantity)}
-                      className={`input-retro w-full p-3 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 transition-all cursor-pointer flex items-center justify-between ${activeInputId === 'calcQuantity' ? 'border-accent shadow-[0_0_15px_rgba(239,239,187,0.5)] scale-[1.02] opacity-100 pointer-events-auto' : 'border-primary'}`}
-                    >
-                      <span>{calcQuantity || <span className="text-gray-500 font-normal">0.00</span>}</span>
-                      <i className="fas fa-keyboard text-xs opacity-50"></i>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="text-primary font-bold text-xs block mb-2 tracking-wide uppercase">Select Unit:</label>
-                    <div className="relative" ref={dropdownRef}>
-                      <button
-                        onClick={() => {
-                          setIsDropdownOpen(!isDropdownOpen);
-                          triggerRobotAnimation('amazed');
-                        }}
-                        className="input-retro w-full p-3 rounded-lg text-white text-base font-bold bg-gradient-to-r from-bg-card to-bg-dark border-2 border-primary focus:border-accent focus:outline-none transition-colors flex items-center justify-between"
-                      >
-                        <span>{calcUnit}</span>
-                        <i className={`fas fa-chevron-${isDropdownOpen ? 'up' : 'down'} text-xs`}></i>
-                      </button>
-                      
-                      {isDropdownOpen && (
-                        <div className="absolute top-full left-0 w-full bg-gradient-to-r from-bg-card to-bg-dark border-2 border-primary rounded-lg shadow-lg z-[1000] mt-1 max-h-48 overflow-y-auto">
-                          {selectedCategory === 'weight' ? (
-                            <>
-                              <button
-                                onClick={() => {
-                                  setCalcUnit('g');
-                                  setIsDropdownOpen(false);
-                                  triggerRobotAnimation('nodding');
-                                }}
-                                className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${calcUnit === 'g' ? 'bg-primary/30' : ''}`}
-                              >
-                                g (gram)
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setCalcUnit('kg');
-                                  setIsDropdownOpen(false);
-                                  triggerRobotAnimation('nodding');
-                                }}
-                                className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${calcUnit === 'kg' ? 'bg-primary/30' : ''}`}
-                              >
-                                kg (kilogram)
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setCalcUnit('quintal');
-                                  setIsDropdownOpen(false);
-                                  triggerRobotAnimation('nodding');
-                                }}
-                                className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${calcUnit === 'quintal' ? 'bg-primary/30' : ''}`}
-                              >
-                                quintal
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setCalcUnit('ton');
-                                  setIsDropdownOpen(false);
-                                  triggerRobotAnimation('nodding');
-                                }}
-                                className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${calcUnit === 'ton' ? 'bg-primary/30' : ''}`}
-                              >
-                                ton
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                onClick={() => {
-                                  setCalcUnit('ml');
-                                  setIsDropdownOpen(false);
-                                  triggerRobotAnimation('nodding');
-                                }}
-                                className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${calcUnit === 'ml' ? 'bg-primary/30' : ''}`}
-                              >
-                                ml (milliliter)
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setCalcUnit('l');
-                                  setIsDropdownOpen(false);
-                                  triggerRobotAnimation('nodding');
-                                }}
-                                className={`w-full p-2 text-left text-white text-sm hover:bg-primary/20 transition-colors ${calcUnit === 'l' ? 'bg-primary/30' : ''}`}
-                              >
-                                l (liter)
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div className="space-y-3">
-                  <button 
-                    onClick={() => {
-                      if (!calcQuantity || parseFloat(calcQuantity) <= 0 || isNaN(parseFloat(calcQuantity))) {
-                        showCustomNotification('Please enter a valid quantity');
-                        return;
-                      }
+  const modeButton = (value: Mode, label: string, from: string, to: string) => (
+    <button
+      onClick={() => changeMode(value)}
+      aria-label={label}
+      aria-pressed={mode === value}
+      className={`h-11 rounded-lg border-2 text-lg font-bold flex items-center justify-center gap-3 transition-colors ${mode === value ? 'bg-primary border-accent text-bg-dark' : 'bg-bg-dark border-primary/60 text-white'}`}
+    >
+      {from}
+      <i aria-hidden="true" className="fas fa-arrow-right text-sm"></i>
+      {to}
+    </button>
+  );
 
-                      playRetroSound('calculate');
-                      triggerRobotAnimation('thinking'); // crunch the numbers
-                      if (calcQuantity && unitRate) {
-                        // Convert calcQuantity to base unit for calculation
-                        let convertedQuantity = parseFloat(calcQuantity);
-                        
-                        // Convert to base unit
-                        if (selectedCategory === 'weight') {
-                          if (baseUnit === 'kg') {
-                            if (calcUnit === 'g') convertedQuantity = convertedQuantity / 1000;
-                            else if (calcUnit === 'quintal') convertedQuantity = convertedQuantity * 100;
-                            else if (calcUnit === 'ton') convertedQuantity = convertedQuantity * 1000;
-                          } else if (baseUnit === 'g') {
-                            if (calcUnit === 'kg') convertedQuantity = convertedQuantity * 1000;
-                            else if (calcUnit === 'quintal') convertedQuantity = convertedQuantity * 100000;
-                            else if (calcUnit === 'ton') convertedQuantity = convertedQuantity * 1000000;
-                          } else if (baseUnit === 'quintal') {
-                            if (calcUnit === 'g') convertedQuantity = convertedQuantity / 100000;
-                            else if (calcUnit === 'kg') convertedQuantity = convertedQuantity / 100;
-                            else if (calcUnit === 'ton') convertedQuantity = convertedQuantity * 10;
-                          } else if (baseUnit === 'ton') {
-                            if (calcUnit === 'g') convertedQuantity = convertedQuantity / 1000000;
-                            else if (calcUnit === 'kg') convertedQuantity = convertedQuantity / 1000;
-                            else if (calcUnit === 'quintal') convertedQuantity = convertedQuantity / 10;
-                          }
-                        } else {
-                          if (baseUnit === 'l') {
-                            if (calcUnit === 'ml') convertedQuantity = convertedQuantity / 1000;
-                          } else if (baseUnit === 'ml') {
-                            if (calcUnit === 'l') convertedQuantity = convertedQuantity * 1000;
-                          }
-                        }
-                        
-                        const priceValue = convertedQuantity * unitRate;
-                        const result = `₹ ${priceValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-                        setPriceResult(result);
-                        showResultNotification(result);
-                        
-                        setTimeout(() => {
-                            updateSystemMessage(`
-                            🤖 Perfect! ${calcQuantity} ${calcUnit} costs ${result}.<br />
-                            <span class="text-accent font-bold">Quantity calculation completed!</span><br />
-                            <span class="text-xs opacity-80">Rate: ₹${unitRate.toFixed(2)} per ${baseUnit}. Excellent value!</span>
-                          `);
-                        }, 100);
-
-                        // Let 'thinking' play, then celebrate the result with a backflip.
-                        setTimeout(() => triggerRobotAnimation('celebrating'), 900);
-                      }
-                    }}
-                    className="btn-retro w-full p-3 rounded-lg text-white font-bold text-sm tracking-wide hover:scale-[1.02] transition-transform"
-                  >
-                    <i className="fas fa-calculator mr-2"></i>
-                    CALCULATE PRICE
-                  </button>
-                  <button 
-                    onClick={() => {
-                      playRetroSound('reset');
-                      setCalcQuantity('');
-                      setPriceResult('');
-                      triggerRobotAnimation('glitching');
-                    }}
-                    className="w-full py-1.5 px-3 rounded-md bg-gradient-to-r from-gray-600 to-gray-700 text-white text-xs font-normal hover:from-accent hover:to-accent/80 transition-all duration-200 flex items-center justify-center space-x-1"
-                  >
-                    <i className="fas fa-eraser text-xs"></i>
-                    <span>CLEAR</span>
-                  </button>
-                </div>
-                {priceResult && (
-                  <div 
-                    className="mt-3 text-center p-3 rounded bg-primary/10 border-2 border-primary animate-pulse-slow cursor-pointer hover:bg-primary/20 transition-colors group"
-                    onClick={() => {
-                      if (priceResult) {
-                        playRetroSound('beep');
-                        showResultNotification(priceResult);
-                      }
-                    }}
-                  >
-                    <div className="text-primary text-[10px] font-black uppercase tracking-widest mb-1 flex items-center justify-center gap-2">
-                      RESULT <i className="fas fa-expand-alt text-[10px] opacity-0 group-hover:opacity-100 transition-opacity"></i>
-                    </div>
-                    <div className="text-white text-lg font-black break-words leading-tight">{priceResult}</div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-          
-          <div className="border-t border-gray-600 pt-6 mt-6 pb-12">
-            <button 
-              onClick={() => {
-                setCurrentStep('category');
-                setSelectedCategory(null);
-                setRateName('');
-                setBasePrice('');
-                setBaseQuantity('');
-                setBaseUnit('kg');
-                setUnitRate(0);
-                setCalcPrice('');
-                setCalcQuantity('');
-                setCalcUnit('kg');
-                setPriceResult('');
-                setQuantityResult('');
-                setCalculatorTab(null);
-                triggerRobotAnimation('teleporting');
-              }}
-              className="w-full py-2 px-4 rounded-lg bg-gradient-to-r from-red-600 to-red-700 text-white font-medium text-xs hover:from-red-500 hover:to-red-600 transition-all duration-200 flex items-center justify-center space-x-2"
-            >
-              <i className="fas fa-power-off"></i>
-              <span>RESET CALCULATOR</span>
-            </button>
-          </div>
-        </div>
-      )}
-      
+  const unitChoices = (units: Unit[], selected: Unit, onChoose: (unit: Unit) => void) => (
+    <div className="grid grid-cols-2 gap-2">
+      {units.map(choice => (
+        <button
+          key={choice}
+          onClick={() => onChoose(choice)}
+          className={`h-14 rounded-lg border-2 text-xl font-bold ${choice === selected ? 'bg-primary border-accent text-bg-dark' : 'bg-bg-dark border-primary text-white'}`}
+        >
+          {unitLabel(choice)}
+        </button>
+      ))}
     </div>
+  );
+
+  const goodsLabel = unitLabel(BASE_UNIT[category]);
+
+  return (
+    <>
+      {/* Robot + what to do now */}
+      <div className="h-[12vh] max-h-[120px] short:h-14 mini:hidden flex-shrink-0 flex items-center gap-3 px-3 border-b-2 border-primary bg-gradient-to-r from-bg-dark via-bg-card to-bg-dark relative">
+        <Robot state={robotState} />
+        <div className="chat-bubble-retro">
+          <div aria-live="polite" className="text-white text-base font-medium leading-snug line-clamp-2">{message}</div>
+        </div>
+        {!isOnline && (
+          <div className="absolute top-1 right-2 px-1.5 rounded bg-black/70 border border-amber-400/70 text-amber-300 text-sm font-bold">
+            OFFLINE
+          </div>
+        )}
+      </div>
+
+      {/* Saved items */}
+      <div className="flex-shrink-0 flex gap-2 px-3 pt-2 short:pt-1">
+        <div className="flex-1 min-w-0 h-[52px] short:h-11 flex items-center gap-2 overflow-x-auto">
+          {savedRates.length === 0 && <div className="text-gray-300 text-sm">Your saved items will show here.</div>}
+          {savedRates.map(saved => {
+            const isCurrent = rateKey(saved) === rateKey(currentRate) && rateText(saved) === currentText;
+            return (
+              <button
+                key={rateKey(saved)}
+                onClick={() => selectRate(saved)}
+                aria-pressed={isCurrent}
+                className={`flex-shrink-0 max-w-[9rem] h-[52px] short:h-11 px-3 rounded-lg border-2 text-left ${isCurrent ? 'bg-primary/40 border-accent' : 'bg-bg-dark border-primary'}`}
+              >
+                <div className="text-white text-base font-bold truncate leading-tight">{saved.name || 'Last rate'}</div>
+                <div className="text-accent text-sm truncate leading-tight">{rateText(saved)}</div>
+              </button>
+            );
+          })}
+        </div>
+        {savedRates.length > 0 && (
+          <>
+            <button onClick={startNewRate} aria-label="New rate" className="w-11 h-[52px] short:h-11 flex-shrink-0 rounded-lg border-2 border-accent bg-bg-dark text-accent text-xl">
+              <i aria-hidden="true" className="fas fa-plus"></i>
+            </button>
+            <button onClick={() => open('list')} aria-label="All saved items" className="w-11 h-[52px] short:h-11 flex-shrink-0 rounded-lg border-2 border-primary bg-bg-dark text-white text-xl">
+              <i aria-hidden="true" className="fas fa-list-ul"></i>
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* Rate */}
+      <div className="flex-shrink-0 mx-3 mt-2 short:mt-1 p-2 short:p-1.5 rounded-xl border-2 border-dark-blue bg-bg-card">
+        <div className="flex items-center justify-between gap-2 h-10 short:h-9 mb-1.5 short:mb-0.5">
+          <div className="text-accent text-lg font-bold truncate">{name || 'Rate'}</div>
+          {isSaved ? (
+            <div className="text-green-300 text-sm font-bold flex-shrink-0"><i aria-hidden="true" className="fas fa-check mr-1.5"></i>SAVED</div>
+          ) : (
+            <button
+              onClick={() => {
+                if (isUpdate) {
+                  saveRate(name);
+                } else {
+                  setNameDraft(name);
+                  open('name');
+                }
+              }}
+              disabled={!hasRate}
+              className="h-10 short:h-9 px-4 flex-shrink-0 rounded-lg border-2 border-accent text-accent text-base font-bold disabled:opacity-30"
+            >
+              <i aria-hidden="true" className="fas fa-bookmark mr-2"></i>{isUpdate ? 'UPDATE' : 'SAVE'}
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-2 h-12 text-2xl">
+          <span className="text-white font-bold">₹</span>
+          {numberBox('price', 'Rate price', '0', 'flex-1 h-12 px-2')}
+          <span className="text-gray-300 text-lg">/</span>
+          {numberBox('quantity', 'Rate quantity', '1', 'w-16 h-12 px-2')}
+          {unitButton(unit, 'Rate unit', 'rate-unit', 'h-12 text-lg')}
+        </div>
+      </div>
+
+      {/* Which way round */}
+      <div className="flex-shrink-0 grid grid-cols-2 gap-2 mx-3 mt-2 short:mt-1">
+        {modeButton('money-to-goods', 'How much will I get for this money', '₹', goodsLabel)}
+        {modeButton('goods-to-money', 'How much will this quantity cost', goodsLabel, '₹')}
+      </div>
+
+      {/* Amount and answer */}
+      <div className="flex-1 min-h-0 flex flex-col justify-evenly px-3 py-1">
+        <div className="flex items-center gap-2 h-12 text-3xl">
+          {mode === 'money-to-goods' && <span className="text-white font-bold">₹</span>}
+          {numberBox('amount', 'Amount', '0', 'flex-1 h-12 px-3')}
+          {mode === 'goods-to-money' && unitButton(amountUnit, 'Amount unit', 'amount-unit', 'h-12 text-xl')}
+        </div>
+        <div className="text-center">
+          <div
+            data-answer
+            className={`text-accent font-black leading-tight ${answer.length > 13 ? 'text-3xl' : 'text-[2.6rem] tiny:text-[2rem]'}`}
+          >
+            {answer ? `= ${answer}` : <span className="text-gray-500">=</span>}
+          </div>
+          <div className="text-white text-lg leading-tight h-6 tiny:hidden">{spoken}</div>
+        </div>
+      </div>
+
+      <NumberPad onInput={typeKey} onDelete={deleteDigit} onClear={clearField} onNext={goToNextField} />
+
+      {openSheet === 'rate-unit' && (
+        <Sheet title="Rate is for" onClose={() => setOpenSheet(null)}>
+          {unitChoices([...UNITS.weight, ...UNITS.volume], unit, changeRateUnit)}
+        </Sheet>
+      )}
+      {openSheet === 'amount-unit' && (
+        <Sheet title="Quantity in" onClose={() => setOpenSheet(null)}>
+          {unitChoices(UNITS[category], amountUnit, choice => {
+            playRetroSound('select');
+            triggerRobotAnimation('nodding');
+            setAmountUnit(choice);
+            setOpenSheet(null);
+          })}
+        </Sheet>
+      )}
+      {openSheet === 'list' && (
+        <Sheet title="Saved items" onClose={() => setOpenSheet(null)}>
+          <SavedRates rates={savedRates} onSelect={selectRate} onDelete={deleteRate} />
+        </Sheet>
+      )}
+      {openSheet === 'name' && (
+        <Sheet title={`Save ${currentText}`} onClose={() => setOpenSheet(null)} atTop>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (nameDraft.trim()) saveRate(nameDraft.trim());
+            }}
+          >
+            <label htmlFor="rateName" className="block text-white text-base mb-2">Item name</label>
+            <input
+              id="rateName"
+              type="text"
+              autoFocus
+              autoComplete="off"
+              enterKeyHint="done"
+              maxLength={24}
+              value={nameDraft}
+              placeholder={category === 'volume' ? 'Milk' : 'Rice'}
+              onChange={(e) => setNameDraft(e.target.value)}
+              className="input-retro w-full h-14 px-3 mb-3 rounded-lg text-white text-xl font-bold placeholder:text-gray-400 placeholder:font-normal"
+            />
+            <button type="submit" disabled={!nameDraft.trim()} className="w-full h-14 rounded-lg border-2 border-accent bg-primary text-bg-dark text-xl font-bold disabled:opacity-40">
+              SAVE
+            </button>
+          </form>
+        </Sheet>
+      )}
+    </>
   );
 };
 

@@ -4,55 +4,33 @@ interface NumberPadProps {
   onInput: (value: string) => void;
   onDelete: () => void;
   onClear: () => void;
-  onDone: () => void;
-  playRetroSound?: (type: any) => void;
+  onNext: () => void;
 }
 
-const NumberPad: React.FC<NumberPadProps> = ({ 
-  onInput, 
-  onDelete, 
-  onClear, 
-  onDone,
-  playRetroSound 
-}) => {
-  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
+const DIGIT = 'bg-bg-dark border-primary text-white active:bg-primary active:text-bg-dark';
 
-  const handleKeyPress = (key: string) => {
-    if (playRetroSound) playRetroSound('beep');
-    if (key === '⌫') {
-      onDelete();
-    } else {
-      onInput(key);
-    }
-  };
+const NumberPad: React.FC<NumberPadProps> = ({ onInput, onDelete, onClear, onNext }) => {
+  const key = (label: React.ReactNode, onPress: () => void, className: string, name?: string) => (
+    <button
+      key={name ?? String(label)}
+      onClick={onPress}
+      aria-label={name}
+      className={`rounded-lg border-2 font-bold text-2xl transition-colors flex items-center justify-center ${className}`}
+    >
+      {label}
+    </button>
+  );
+  const digit = (value: string) => key(value, () => onInput(value), DIGIT);
 
   return (
-    <div className="fixed bottom-0 left-0 w-full bg-bg-card border-t-2 border-primary p-4 grid grid-cols-4 gap-2 z-[100] animate-slide-up shadow-[0_-10px_30px_rgba(107,136,211,0.2)]">
-      <div className="col-span-3 grid grid-cols-3 gap-2">
-        {keys.map((key) => (
-          <button
-            key={key}
-            onClick={() => handleKeyPress(key)}
-            className="h-14 bg-bg-dark border-2 border-primary rounded-lg text-white font-bold text-xl active:bg-primary active:text-bg-dark transition-colors flex items-center justify-center"
-          >
-            {key}
-          </button>
-        ))}
-      </div>
-      <div className="grid grid-cols-1 gap-2">
-        <button
-          onClick={() => { if (playRetroSound) playRetroSound('reset'); onClear(); }}
-          className="h-14 bg-red-900/40 border-2 border-red-500 rounded-lg text-red-500 font-bold text-sm"
-        >
-          CLEAR
-        </button>
-        <button
-          onClick={() => { if (playRetroSound) playRetroSound('confirm'); onDone(); }}
-          className="h-[120px] bg-primary border-2 border-accent rounded-lg text-bg-dark font-bold text-lg"
-        >
-          DONE
-        </button>
-      </div>
+    <div className="flex-shrink-0 grid grid-cols-4 gap-1.5 tiny:gap-1 p-3 pt-2 tiny:p-2 bg-bg-card border-t-2 border-primary auto-rows-[minmax(44px,7.2vh)]">
+      {['1', '2', '3'].map(digit)}
+      {key(<i aria-hidden="true" className="fas fa-backspace"></i>, onDelete, 'bg-bg-dark border-accent/60 text-accent active:bg-accent/30', 'Delete last digit')}
+      {['4', '5', '6'].map(digit)}
+      {key(<span className="text-base">CLEAR</span>, onClear, 'bg-red-900/40 border-red-500 text-red-300 active:bg-red-500/50', 'Clear')}
+      {['7', '8', '9'].map(digit)}
+      {key(<span className="text-lg">NEXT</span>, onNext, 'row-span-2 bg-primary border-accent text-bg-dark active:bg-accent', 'Next')}
+      {['.', '0', '00'].map(digit)}
     </div>
   );
 };

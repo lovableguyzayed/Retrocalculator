@@ -1,4 +1,4 @@
-import React, { useRef, useLayoutEffect } from "react";
+import React from "react";
 
 // Only the states that are actually triggered and have a matching CSS animation.
 export type RobotState =
@@ -20,100 +20,15 @@ export type RobotState =
 
 interface RobotProps {
   state: RobotState;
-  currentStep: 'category' | 'base-rate' | 'calculator';
-  unitRate: number;
-  baseUnit: string;
-  rateName: string;
 }
 
-const Robot: React.FC<RobotProps> = ({ state, currentStep, unitRate, baseUnit, rateName }) => {
-  // Fit-to-container scaling. Instead of guessing a scale from viewport-width
-  // breakpoints (which clipped the robot or oversized it on many devices and
-  // aspect ratios), we measure the robot's real size and the space available in
-  // its column, then scale it to fit BOTH width and height. This guarantees the
-  // whole robot is always visible and correctly sized on any screen, and it is
-  // immune to the device's system font-scale setting because it uses measured
-  // pixels + a transform rather than rem units.
-  const availRef = useRef<HTMLDivElement>(null);
-  const scaleRef = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    const avail = availRef.current;
-    const el = scaleRef.current;
-    if (!avail || !el) return;
-
-    // The robot's arms are absolutely positioned and extend well beyond the
-    // measured body box (and they wave, so a live measurement is unreliable).
-    // offsetWidth only sees the body, so on narrow phone columns the scaler
-    // used to pick a scale that was too big and clipped the arms. Inflate the
-    // measured width to include the arm overhang (~50% wider than the body) so
-    // the whole robot fits by width on phones. Tablet columns are limited by
-    // height, so this leaves the (already perfect) tablet size unchanged.
-    const ARM_OVERFLOW = 1.5;
-    const fit = () => {
-      // offsetWidth/Height are layout sizes, unaffected by the current transform.
-      const ew = el.offsetWidth * ARM_OVERFLOW;
-      const eh = el.offsetHeight;
-      if (!ew || !eh) return;
-      const aw = avail.clientWidth;
-      const ah = avail.clientHeight;
-      // 0.92 leaves a little breathing room; cap at 1.1 so it never balloons.
-      const scale = Math.min(aw / ew, ah / eh, 1.1) * 0.92;
-      el.style.transform = `scale(${scale})`;
-    };
-
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(avail);
-    window.addEventListener('resize', fit);
-    window.addEventListener('orientationchange', fit);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', fit);
-      window.removeEventListener('orientationchange', fit);
-    };
-  }, []);
-
+// The robot is drawn large (12rem wide) and shown as a small portrait: the box
+// crops it below the chest, and one scale shrinks the drawing and its animations.
+const Robot: React.FC<RobotProps> = ({ state }) => {
   return (
-    <div className="w-1/2 bg-gradient-to-b from-bg-dark via-gray-900 to-bg-dark flex flex-col items-center justify-center p-2 md:p-4 relative robot-container-wrapper overflow-hidden flex-shrink-0 border-r-2 border-primary h-full">
-      {/* Background Pattern */}
-      <div className="absolute inset-0 opacity-20" style={{
-        backgroundImage: `
-          linear-gradient(rgba(107, 136, 211, 0.2) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(107, 136, 211, 0.2) 1px, transparent 1px)
-        `,
-        backgroundSize: '30px 30px'
-      }}></div>
-      
-      {/* Rate Card Overlay (Calculator Step) */}
-      {currentStep === 'calculator' && (
-        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 z-30 w-full flex justify-center pointer-events-none px-4">
-          <div className="bg-black border-2 border-accent rounded-lg px-4 py-2 shadow-[0_0_15px_rgba(239,239,187,0.4)] relative transform scale-90 md:scale-100 origin-top w-full max-w-[200px]">
-            <div className="absolute inset-0 bg-accent opacity-5 rounded-lg"></div>
-            <div className="relative flex flex-col items-center">
-              {rateName ? (
-                <div className="text-white text-sm font-bold text-center break-words max-w-full mb-1">{rateName}</div>
-              ) : (
-                <div className="text-primary text-[8px] font-bold tracking-widest uppercase mb-1 opacity-70">Current Unit Rate</div>
-              )}
-              <div className="text-accent text-lg md:text-xl font-mono font-bold tracking-tighter shadow-sm">
-                ₹{unitRate.toFixed(2)}<span className="text-sm opacity-60 ml-0.5">/{baseUnit}</span>
-              </div>
-            </div>
-            <div className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-accent rounded-full animate-pulse shadow-[0_0_8px_#EFEFBB]"></div>
-          </div>
-        </div>
-      )}
-
-      {/* Retro Robot Character Container - Animation Class Applied Here.
-          availRef measures the space the robot may occupy in its column. */}
-      <div ref={availRef} className={`robot-${state} relative w-full flex flex-col items-center justify-center robot-container h-full`}>
-
-         {/* Scaling Wrapper - scaled to fit its container by the effect above
-             (transform is set at runtime), so the robot is fully visible on any
-             device instead of being clipped by fixed viewport-width breakpoints. */}
-         <div ref={scaleRef} style={{ transform: 'scale(0.7)' }} className="origin-center transition-transform duration-300 flex flex-col items-center will-change-transform">
-           
+    <div aria-hidden="true" className="relative w-[84px] h-full flex-shrink-0 overflow-hidden">
+      <div className="absolute top-1.5 left-1/2 w-48 -ml-24 origin-top" style={{ transform: 'scale(0.3)' }}>
+        <div className={`robot-${state} robot-container flex flex-col items-center`}>
            <div className="robot-body relative flex flex-col items-center">
             {/* Antenna */}
             <div className="relative z-30 flex flex-col items-center">
@@ -279,21 +194,8 @@ const Robot: React.FC<RobotProps> = ({ state, currentStep, unitRate, baseUnit, r
                 </div>
             </div>
            </div>
-           
-           {/* Shadow - now inside scaled container */}
-           <div className="w-48 h-4 bg-black/40 rounded-[100%] blur-md mt-4"></div>
-         </div>
-      </div>
-      
-      {/* Category Selection Tooltip */}
-      {currentStep === 'category' && (
-        <div className="absolute bottom-6 left-1/2 transform -translate-x-1/2 w-40 pointer-events-none">
-          <div className="bg-gradient-to-r from-bg-card to-bg-dark border border-primary rounded-md p-2 text-center shadow-lg transform scale-75 md:scale-100 origin-bottom">
-            <div className="text-accent text-xs font-bold mb-1 whitespace-nowrap">SMART CALC</div>
-            <div className="text-white text-xs opacity-80 leading-tight">Choose unit</div>
-          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 };

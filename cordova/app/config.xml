@@ -1,12 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <widget id="com.retro.calculator" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0">
     <name>RetroCalculator</name>
-    <description>
-        A sample Apache Cordova application that responds to the deviceready event.
-    </description>
-    <author email="dev@cordova.apache.org" href="https://cordova.apache.org">
-        Apache Cordova Team
-    </author>
+    <description>Works out how much you get for your money, and what a quantity costs. Offline, in Hindi and English.</description>
+    <author>RetroCalculator</author>
     <content src="index.html" />
     <platform name="android">
         <preference name="SplashScreen" value="screen" />

@@ -11,7 +11,7 @@ export default {
       screens: {
         short: { raw: '(max-height: 700px)' },
         tiny: { raw: '(max-height: 600px)' },
-        mini: { raw: '(max-height: 540px)' },
+        mini: { raw: '(max-height: 549px)' },
         narrow: { raw: '(max-width: 340px)' },
       },
       colors: {

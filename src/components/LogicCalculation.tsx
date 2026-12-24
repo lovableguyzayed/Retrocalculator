@@ -12,7 +12,7 @@ export type RetroSound = 'beep' | 'confirm' | 'success' | 'select' | 'reset';
 
 type Field = 'price' | 'quantity' | 'amount';
 type Mode = 'money-to-goods' | 'goods-to-money';
-type OpenSheet = 'rate-unit' | 'amount-unit' | 'name' | 'list' | null;
+type OpenSheet = 'rate-unit' | 'amount-unit' | 'name' | 'list' | 'about' | null;
 
 interface LogicCalculationProps {
   t: Words;
@@ -353,7 +353,9 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     <>
       {/* Robot + what to do now */}
       <div className="h-[12vh] max-h-[120px] short:h-14 mini:hidden flex-shrink-0 flex items-center gap-1.5 px-2 narrow:px-1 border-b-2 border-primary bg-gradient-to-r from-bg-dark via-bg-card to-bg-dark relative">
-        <Robot state={robotState} />
+        <button onClick={() => open('about')} aria-label={t.about} className="h-full flex-shrink-0">
+          <Robot state={robotState} />
+        </button>
         <div className="chat-bubble-retro py-1.5 px-2.5 narrow:px-1.5">
           <div aria-live="polite" className="text-white text-base font-medium leading-snug short:text-[15px] short:leading-tight narrow:text-sm line-clamp-2">{message}</div>
         </div>
@@ -474,6 +476,15 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
       {openSheet === 'list' && (
         <Sheet title={t.savedItems} closeLabel={t.close} onClose={() => setOpenSheet(null)}>
           <SavedRates t={t} rates={savedRates} onSelect={selectRate} onDelete={deleteRate} />
+        </Sheet>
+      )}
+      {openSheet === 'about' && (
+        <Sheet title={t.about} closeLabel={t.close} onClose={() => setOpenSheet(null)}>
+          <p className="text-white text-base mb-4">{t.aboutText}</p>
+          <h2 className="text-accent text-base font-bold mb-2">{t.privacyTitle}</h2>
+          <div className="text-gray-200 text-base space-y-2">
+            {t.privacyText.map(line => <p key={line}>{line}</p>)}
+          </div>
         </Sheet>
       )}
       {openSheet === 'name' && (

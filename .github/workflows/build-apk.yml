@@ -1,8 +1,16 @@
 name: Build Android APK
 
-# Builds the Cordova Android debug APK and uploads it as a downloadable
-# artifact. Runs on pushes to the working branch and can be triggered manually
-# from the Actions tab (Run workflow).
+# Builds two things and uploads them as downloadable artifacts:
+#   - a debug APK, to install on a phone directly;
+#   - an app bundle (AAB) for the Play Store, once the upload key is set.
+#
+# The upload key is private and must never be committed (this repository is
+# public). It is read from two repository secrets:
+#   UPLOAD_KEYSTORE_BASE64    the keystore file (alias "upload"), as base64
+#   UPLOAD_KEYSTORE_PASSWORD  its password
+#
+# Runs on pushes to the working branch and can be triggered manually from the
+# Actions tab (Run workflow).
 on:
   push:
     branches:
@@ -14,6 +22,7 @@ env:
   PROJ: .
   CI: "true"
   CORDOVA_TELEMETRY_OPT_OUT: "1"
+  HAS_UPLOAD_KEY: ${{ secrets.UPLOAD_KEYSTORE_BASE64 != '' }}
 
 jobs:
   build:
@@ -80,4 +89,39 @@ jobs:
         with:
           name: retrocalculator-debug-apk
           path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
+
+      # What the Play Store checks: app ID, version, target Android version and
+      # permissions.
+      - name: Show app details
+        run: |
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT" dump badging "${{ steps.apk.outputs.path }}" | grep -E "^(package|minSdk|sdkVersion|targetSdk|uses-permission|application-label:)"
+
+      # Built on every run, so that a release never fails for the first time on
+      # the day it is needed.
+      - name: Build Play Store bundle
+        working-directory: ${{ env.PROJ }}/cordova/app
+        run: |
+          cordova build android --release -- --packageType=bundle
+          cp "$(find platforms/android -name '*.aab' | head -1)" "$RUNNER_TEMP/retrocalculator.aab"
+
+      - name: Sign Play Store bundle
+        if: env.HAS_UPLOAD_KEY == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
+          jarsigner -keystore "$RUNNER_TEMP/upload.keystore" -storepass:env KEYSTORE_PASSWORD \
+            "$RUNNER_TEMP/retrocalculator.aab" upload
+          rm "$RUNNER_TEMP/upload.keystore"
+          jarsigner -verify "$RUNNER_TEMP/retrocalculator.aab" | grep "jar verified"
+
+      - name: Upload Play Store bundle
+        if: env.HAS_UPLOAD_KEY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: retrocalculator-play-store
+          path: ${{ runner.temp }}/retrocalculator.aab
           if-no-files-found: error

@@ -33,6 +33,14 @@ const en = {
   amountUnitTitle: 'Quantity in',
   savedItems: 'Saved items',
   saveTitle: (rate: string) => `Save ${rate}`,
+  about: 'About this app',
+  aboutText: 'Works out how much you get for your money, and what a quantity costs. It works without the internet.',
+  privacyTitle: 'Privacy Policy',
+  privacyText: [
+    'This app does not ask for your name, number, location or any other information, and sends nothing to anyone.',
+    'The rates you save stay on this phone. If Google backup is on for your phone, a copy may be kept in your own Google account.',
+    'To remove everything, delete your saved items or uninstall the app.'
+  ],
   itemName: 'Item name',
   exampleWeight: 'Rice',
   exampleVolume: 'Milk',
@@ -98,6 +106,14 @@ const hi: Words = {
   amountUnitTitle: 'मात्रा किसमें है?',
   savedItems: 'सेव किया सामान',
   saveTitle: (rate) => `${rate} सेव करें`,
+  about: 'ऐप के बारे में',
+  aboutText: 'यह बताता है कि इतने रुपये में कितना माल मिलेगा, और इतने माल का दाम कितना होगा। यह बिना इंटरनेट के चलता है।',
+  privacyTitle: 'प्राइवेसी पॉलिसी',
+  privacyText: [
+    'यह ऐप आपका नाम, नंबर, जगह या कोई और जानकारी नहीं माँगता, और किसी को कुछ नहीं भेजता।',
+    'आपके सेव किए हुए भाव इसी फ़ोन में रहते हैं। अगर फ़ोन का गूगल बैकअप चालू है, तो उनकी एक कॉपी आपके अपने गूगल खाते में रह सकती है।',
+    'सब कुछ मिटाने के लिए सेव किया सामान हटाएँ, या ऐप अनइंस्टॉल करें।'
+  ],
   itemName: 'सामान का नाम',
   exampleWeight: 'चावल',
   exampleVolume: 'दूध',

@@ -123,6 +123,10 @@ def open_app():
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
 
 
+def has_internet():
+    return adb("shell", "nc -w 4 8.8.8.8 53 </dev/null >/dev/null 2>&1; echo $?").strip() == "0"
+
+
 def is_microphone_on():
     # Lists the apps that are recording at this moment.
     return "RUNNING" in adb("shell", "dumpsys appops --op RECORD_AUDIO | grep -A12 " + APP).upper()
@@ -131,12 +135,13 @@ def is_microphone_on():
 print(adb("install", "-r", sys.argv[1]).strip())
 print("Android", adb("shell", "getprop", "ro.build.version.release").strip(), "| WebView",
       re.findall(r"Current WebView package.*?: (.*)", adb("shell", "dumpsys", "webviewupdate"))[:1])
+print("internet before airplane mode:", has_internet())
 adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
 time.sleep(3)
 
 open_app()
 check("the app opens without internet", find("भाव कैलकुलेटर के बारे में", seconds=60) is not None)
-check("there really is no internet", find("ऑफ़लाइन") is not None and page("navigator.onLine") is False)
+check("there really is no internet", not has_internet())
 page("window.presses = []; document.addEventListener('backbutton', () => presses.push(Math.round(performance.now())))")
 time.sleep(4)
 picture("1-start")

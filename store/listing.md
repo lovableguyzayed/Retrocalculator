@@ -34,7 +34,8 @@ Hindi:
     • हिंदी और अंग्रेज़ी
     • बड़े अंक और बड़े बटन
     • आवाज़ बंद करने का बटन
-    • खाली समय के लिए रोबोट वाला छोटा खेल: माल पकड़ो, बम से बचो
+    • खाली समय के लिए रोबोट: वह नाचता है, मुड़ता है, और आपकी बात अपनी आवाज़ में दोहराता है
+    • रोबोट वाला छोटा खेल: माल पकड़ो, बम से बचो
 
     यह ऐप बिना इंटरनेट के चलता है। कोई खाता नहीं बनाना पड़ता, और आपकी कोई जानकारी किसी को नहीं भेजी जाती।
 
@@ -53,7 +54,8 @@ English:
     • Hindi and English
     • Large numbers and large buttons
     • A button to turn the sound off
-    • A small game with the robot for free moments: catch the goods, avoid the bombs
+    • A robot for free moments: it dances, bends, and repeats what you say in its own voice
+    • A small game with the robot: catch the goods, avoid the bombs
 
     It works without the internet. There is no account to create, and none of your information is sent to anyone.
 
@@ -63,8 +65,8 @@ English:
 | --- | --- |
 | App icon | `cordova/app/res/play_store_512.png` |
 | Feature graphic | `store/feature-hi.png`, `store/feature-en.png` |
-| Phone screenshots, Hindi | `store/hi-1.jpg` se `store/hi-5.jpg` |
-| Phone screenshots, English | `store/en-1.jpg` se `store/en-4.jpg` |
+| Phone screenshots, Hindi | `store/hi-1.jpg` se `store/hi-6.jpg` |
+| Phone screenshots, English | `store/en-1.jpg` se `store/en-5.jpg` |
 
 ## Sawaalon ke jawab (App content)
 
@@ -73,7 +75,7 @@ English:
 | Privacy policy | `docs/privacy-policy.html` ka link | Niyam: data na lene wale app ko bhi chahiye |
 | Ads | No | App me koi ad nahi hai. AdMob jodne par yeh badalna hoga |
 | App access | All functionality is available without special access | Koi login nahi |
-| Data safety: data collect or share? | No | App kuch bhi phone se bahar nahi bhejta |
+| Data safety: data collect or share? | No | App kuch bhi phone se bahar nahi bhejta. Mic ki awaaz bhi phone ke andar hi dohrayi jaati hai, save nahi hoti |
 | Target audience | 18 and over | Dukaandaar aur grahak. Bachchon ke liye alag, sakht niyam lagte hain |
 | Content rating | Category "Utility", baaki sab No | Juaa, chat, location: kuch nahi. Khel ke sikke asli paise nahi hain, aur bomb sirf ek chhota nishaan hai |
 | Government / financial / health features | None | Sirf hisaab karta hai |

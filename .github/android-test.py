@@ -1,0 +1,154 @@
+"""Uses the app on an Android emulator the way a person would: finds what is
+written on the screen, taps it, and checks what appears. Run by build-apk.yml.
+
+    python3 android-test.py app-debug.apk
+"""
+import base64
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+APP = "com.retro.calculator"
+failures = 0
+
+
+def adb(*args, binary=False):
+    out = subprocess.run(["adb", *args], capture_output=True, timeout=120).stdout
+    return out if binary else out.decode("utf-8", "replace")
+
+
+def screen():
+    """Everything readable on the screen: (words, centre x, centre y)."""
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    xml = adb("exec-out", "cat", "/sdcard/ui.xml")
+    try:
+        nodes = ET.fromstring(xml[xml.index("<?xml"):]).iter("node")
+    except (ValueError, ET.ParseError):
+        return []
+    found = []
+    for node in nodes:
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds")))
+        for words in (node.get("text"), node.get("content-desc")):
+            if words and right > left and bottom > top:
+                found.append((words, (left + right) // 2, (top + bottom) // 2))
+    return found
+
+
+def find(words, exact=False, seconds=20):
+    end = time.time() + seconds
+    while True:
+        # The last one is on top.
+        for text, x, y in reversed(screen()):
+            if text == words or (not exact and words in text):
+                return x, y
+        if time.time() > end:
+            return None
+        time.sleep(0.5)
+
+
+def tap(words, exact=False):
+    place = find(words, exact)
+    if place is None:
+        check(f"button on the screen: {words}", False)
+        return
+    adb("shell", "input", "tap", str(place[0]), str(place[1]))
+    time.sleep(0.6)
+
+
+def check(what, ok):
+    global failures
+    failures += not ok
+    print(("PASS " if ok else "FAIL ") + what, flush=True)
+    if not ok:
+        print("     on the screen:", " | ".join(text for text, _, _ in screen())[:600], flush=True)
+
+
+def picture(name):
+    with open(f"{name}.png", "wb") as file:
+        file.write(adb("exec-out", "screencap", "-p", binary=True))
+    subprocess.run(["convert", f"{name}.png", "-resize", "300x", "-quality", "60", f"{name}.jpg"], check=False)
+    try:
+        with open(f"{name}.jpg", "rb") as file:
+            print(f"PICTURE {name} {base64.b64encode(file.read()).decode()}", flush=True)
+    except FileNotFoundError:
+        pass
+
+
+def back():
+    adb("shell", "input", "keyevent", "BACK")
+    time.sleep(0.8)
+
+
+def is_in_front():
+    return APP in adb("shell", "dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity'")
+
+
+def open_app():
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+
+
+def is_microphone_on():
+    # Lists the apps that are recording at this moment.
+    return "RUNNING" in adb("shell", "dumpsys appops --op RECORD_AUDIO | grep -A12 " + APP).upper()
+
+
+print(adb("install", "-r", sys.argv[1]).strip())
+print("Android", adb("shell", "getprop", "ro.build.version.release").strip(), "| WebView",
+      re.findall(r"Current WebView package.*?: (.*)", adb("shell", "dumpsys", "webviewupdate"))[:1])
+adb("shell", "svc", "wifi", "disable")
+adb("shell", "svc", "data", "disable")
+
+open_app()
+check("the app opens without internet", find("भाव कैलकुलेटर के बारे में", seconds=60) is not None)
+time.sleep(4)
+picture("1-start")
+for key in ["4", "2", "आगे", "1", "0", "0"]:
+    tap(key, exact=True)
+check("₹42 a kilo, ₹100: 2.381 किलो", find("2.381 किलो") is not None)
+picture("2-answer")
+
+tap("भाव कैलकुलेटर के बारे में")
+tap("रोबोट की मस्ती")
+check("the robot room opens", find("मेरे हाथ, पैर या सिर पकड़कर मोड़ें") is not None)
+picture("3-room")
+tap("नाच", exact=True)
+check("it dances", find("देखिए मेरा नाच!") is not None)
+picture("4-dance")
+tap("रोकें", exact=True)
+
+tap("बोलें", exact=True)
+allow = "While using the app"
+check("Android asks for the microphone", find(allow) is not None)
+picture("5-permission")
+tap(allow)
+check("the robot listens", find("कुछ बोलिए") is not None or find("सुन रहा हूँ", seconds=2) is not None)
+print("     microphone in use:", is_microphone_on())
+picture("6-listening")
+adb("shell", "input", "keyevent", "HOME")
+time.sleep(2)
+check("microphone off after leaving the app", not is_microphone_on())
+open_app()
+check("back in the app, the robot rests", find("मेरे हाथ, पैर या सिर पकड़कर मोड़ें") is not None)
+
+back()
+check("back button: the room closes, the answer is still there", is_in_front() and find("2.381 किलो") is not None)
+back()
+check("back again: the app asks first", is_in_front() and find("बंद करने के लिए फिर से दबाएँ", seconds=2) is not None)
+time.sleep(4)
+back()
+back()
+time.sleep(1)
+check("back twice: the app closes", not is_in_front())
+
+adb("shell", "am", "force-stop", APP)
+open_app()
+check("the rate is still there after a restart", find("₹42 / किलो", seconds=60) is not None)
+
+crashes = adb("logcat", "-d", "-b", "crash")
+check("no crash", APP not in crashes)
+errors = [line for line in adb("logcat", "-d").splitlines() if "chromium" in line and "CONSOLE" in line]
+print("\n".join(["Messages from the page:", *errors[-15:]]))
+print(f"{failures} failed")
+sys.exit(1 if failures else 0)

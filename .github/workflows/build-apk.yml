@@ -96,7 +96,7 @@ jobs:
       - name: Show app details
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          "$AAPT" dump badging "${{ steps.apk.outputs.path }}" | grep -E "^(package|minSdk|sdkVersion|targetSdk|uses-permission|application-label:)"
+          "$AAPT" dump badging "${{ steps.apk.outputs.path }}" | grep -E "^(package|minSdk|sdkVersion|targetSdk|uses-permission|uses-feature|application-label:)"
 
       # Built on every run, so that a release never fails for the first time on
       # the day it is needed.
@@ -125,3 +125,43 @@ jobs:
           name: retrocalculator-play-store
           path: ${{ runner.temp }}/retrocalculator.aab
           if-no-files-found: error
+
+  # Uses the app on an emulator: what a browser cannot show, such as Android's
+  # question about the microphone, the back button and the edges of the screen.
+  # The APK of the first job can be downloaded whatever happens here.
+  android-test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: retrocalculator-debug-apk
+          path: apk
+
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Use the app on Android 16
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: python3 .github/android-test.py "$(find apk -name '*.apk')"
+
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-pictures
+          path: "*.png"

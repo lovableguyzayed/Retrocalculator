@@ -38,13 +38,33 @@ const en = {
   privacyTitle: 'Privacy Policy',
   privacyText: [
     'This app does not ask for your name, number, location or any other information, and sends nothing to anyone.',
+    'The microphone is on only while the robot repeats your words, after you press Speak. Your voice is not saved or sent.',
     'The rates you save stay on this phone. If Google backup is on for your phone, a copy may be kept in your own Google account.',
     'To remove everything, delete your saved items or uninstall the app.'
   ],
 
+  // The robot full size
+  roomTitle: 'Robot Fun',
+  roomAbout: 'It dances, bends, and repeats what you say',
+  roomHint: 'Pull my hands, feet or head to bend me',
+  roomDance: 'Dance',
+  roomStraighten: 'Straighten',
+  roomSpeak: 'Speak',
+  roomStop: 'Stop',
+  roomDancing: 'Watch me dance!',
+  roomTalk: {
+    asking: 'Please allow the microphone',
+    listening: 'Say something. I will repeat it!',
+    hearing: 'I am listening…',
+    speaking: 'I am a robot!'
+  },
+  roomSoundOff: 'The sound is off. Turn it on with the button above.',
+  roomRefused: 'I cannot hear you. Allow the microphone for this app in the phone settings.',
+  roomNoMicrophone: 'The microphone did not start. Please try again.',
+
   // The robot's game
-  playGame: 'Play with the robot',
   gameTitle: 'Catch the Goods',
+  gameAbout: 'Catch what falls, avoid the bombs',
   gameMove: 'Slide your finger to move the robot',
   gameGoods: 'Catch the goods: +1',
   gameCoin: 'Catch a coin: +5',
@@ -130,12 +150,31 @@ const hi: Words = {
   privacyTitle: 'प्राइवेसी पॉलिसी',
   privacyText: [
     'यह ऐप आपका नाम, नंबर, जगह या कोई और जानकारी नहीं माँगता, और किसी को कुछ नहीं भेजता।',
+    'माइक तभी चलता है जब आप “बोलें” दबाते हैं, ताकि रोबोट आपकी बात दोहरा सके। आपकी आवाज़ न सेव होती है, न कहीं भेजी जाती है।',
     'आपके सेव किए हुए भाव इसी फ़ोन में रहते हैं। अगर फ़ोन का गूगल बैकअप चालू है, तो उनकी एक कॉपी आपके अपने गूगल खाते में रह सकती है।',
     'सब कुछ मिटाने के लिए सेव किया सामान हटाएँ, या ऐप अनइंस्टॉल करें।'
   ],
 
-  playGame: 'रोबोट के साथ खेलें',
+  roomTitle: 'रोबोट की मस्ती',
+  roomAbout: 'नाचे, मुड़े, आपकी बात दोहराए',
+  roomHint: 'मेरे हाथ, पैर या सिर पकड़कर मोड़ें',
+  roomDance: 'नाच',
+  roomStraighten: 'सीधा करें',
+  roomSpeak: 'बोलें',
+  roomStop: 'रोकें',
+  roomDancing: 'देखिए मेरा नाच!',
+  roomTalk: {
+    asking: 'माइक की इजाज़त दें',
+    listening: 'कुछ बोलिए, मैं वही दोहराऊँगा!',
+    hearing: 'सुन रहा हूँ…',
+    speaking: 'मैं रोबोट हूँ!'
+  },
+  roomSoundOff: 'आवाज़ बंद है। ऊपर वाले बटन से चालू करें।',
+  roomRefused: 'मुझे सुनाई नहीं दे रहा। फ़ोन की सेटिंग में इस ऐप को माइक की इजाज़त दें।',
+  roomNoMicrophone: 'माइक चालू नहीं हुआ। दोबारा कोशिश करें।',
+
   gameTitle: 'माल पकड़ो',
+  gameAbout: 'गिरता माल पकड़ें, बम से बचें',
   gameMove: 'उँगली सरकाकर रोबोट को चलाएँ',
   gameGoods: 'माल पकड़ें: +1',
   gameCoin: 'सिक्का पकड़ें: +5',

@@ -2,7 +2,8 @@
 
 A retro-themed quantity & price calculator with an animated robot assistant,
 sound effects, haptics, and weight/volume unit conversions. It also has a
-small game with the robot (tap the robot). It is an offline-first single-page
+robot to play with (tap the robot): it dances, can be bent at its joints,
+repeats what it hears, and has a small game. It is an offline-first single-page
 app, packaged for Android with Apache Cordova.
 
 ## Tech stack

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import NumberPad from "./NumberPad";
 import Robot, { RobotState } from "./Robot";
 import RobotGame from "./RobotGame";
+import RobotRoom from "./RobotRoom";
 import SavedRates from "./SavedRates";
 import Sheet from "./Sheet";
 import { Category, UNITS, Unit, appendKey, categoryOf, costOf, formatGoods, formatMoney, goodsFor, spokenGoods } from "../calc";
@@ -13,7 +14,7 @@ export type RetroSound = 'beep' | 'confirm' | 'success' | 'select' | 'error' | '
 
 type Field = 'price' | 'quantity' | 'amount';
 type Mode = 'money-to-goods' | 'goods-to-money';
-type OpenSheet = 'rate-unit' | 'amount-unit' | 'name' | 'list' | 'about' | 'game' | null;
+type OpenSheet = 'rate-unit' | 'amount-unit' | 'name' | 'list' | 'about' | 'game' | 'room' | null;
 
 interface LogicCalculationProps {
   t: Words;
@@ -325,6 +326,16 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     </div>
   );
 
+  const playButton = (icon: string, title: string, about: string, onClick: () => void) => (
+    <button onClick={onClick} className="w-full min-h-[4rem] px-3 py-1.5 flex items-center gap-3 rounded-lg border-2 border-accent bg-primary text-bg-dark text-left">
+      <i aria-hidden="true" className={`fas ${icon} w-8 text-center text-2xl`}></i>
+      <span>
+        <span className="block text-lg font-bold leading-tight">{title}</span>
+        <span className="block text-sm font-medium leading-tight">{about}</span>
+      </span>
+    </button>
+  );
+
   const settingButtons = (className: string) => (
     <div className={`flex-shrink-0 flex gap-1.5 ${className}`}>
       <button
@@ -482,9 +493,10 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
       )}
       {openSheet === 'about' && (
         <Sheet title={t.about} closeLabel={t.close} onClose={() => setOpenSheet(null)}>
-          <button onClick={() => open('game')} className="w-full h-14 mb-4 rounded-lg border-2 border-accent bg-primary text-bg-dark text-xl font-bold">
-            <i aria-hidden="true" className="fas fa-gamepad mr-2"></i>{t.playGame}
-          </button>
+          <div className="space-y-2 mb-4">
+            {playButton('fa-robot', t.roomTitle, t.roomAbout, () => setOpenSheet('room'))}
+            {playButton('fa-gamepad', t.gameTitle, t.gameAbout, () => open('game'))}
+          </div>
           <p className="text-white text-base mb-4">{t.aboutText}</p>
           <h2 className="text-accent text-base font-bold mb-2">{t.privacyTitle}</h2>
           <div className="text-gray-200 text-base space-y-2">
@@ -494,6 +506,9 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
       )}
       {openSheet === 'game' && (
         <RobotGame t={t} onClose={() => setOpenSheet(null)} playRetroSound={playRetroSound} triggerHaptic={triggerHaptic} />
+      )}
+      {openSheet === 'room' && (
+        <RobotRoom t={t} isSoundOn={isSoundOn} onSwitchSound={onSwitchSound} onClose={() => setOpenSheet(null)} />
       )}
       {openSheet === 'name' && (
         <Sheet title={t.saveTitle(currentText)} closeLabel={t.close} onClose={() => setOpenSheet(null)} atTop>

@@ -22,6 +22,13 @@ const ASIDE_REM = 6; // the drawing is as wide as the robot; the cart stands out
 const CART_END = 324; // in units of the drawing
 const STRIDE = 105; // units for two steps
 
+// While the app is starting, the phone is busy and Android still shows its icon.
+// The robot sets off when that is over: once so many pictures in a row came
+// without a long gap, or at the latest after this time.
+const STEADY_PICTURES = 8;
+const LONG_GAP = 60; // milliseconds
+const LONGEST_WAIT = 2500; // milliseconds
+
 // Walks steadily, and slows down over the last part of the way.
 function way(time: number): number {
   const done = Math.min(1, time / WALK);
@@ -75,18 +82,34 @@ const Cart = (
 const Opening: React.FC<OpeningProps> = ({ title, skipLabel, onDone }) => {
   const [hasArrived, setHasArrived] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
-  const start = useRef(0); // of the first picture: a slow phone misses nothing
+  const [isWalking, setIsWalking] = useState(false);
+  const start = useRef(0);
 
   useBackButton(onDone);
 
   useEffect(() => {
+    const mounted = performance.now();
+    let before = mounted;
+    let steady = 0;
+    let frame = requestAnimationFrame(function look() {
+      const now = performance.now();
+      steady = document.readyState === 'complete' && now - before < LONG_GAP ? steady + 1 : 0;
+      before = now;
+      if (steady >= STEADY_PICTURES || now - mounted > LONGEST_WAIT) setIsWalking(true);
+      else frame = requestAnimationFrame(look);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    if (!isWalking) return;
     const timers = [
       setTimeout(() => setHasArrived(true), WALK * 1000),
       setTimeout(() => setIsLeaving(true), (WALK + STAY) * 1000),
       setTimeout(onDone, (WALK + STAY + FADE) * 1000)
     ];
     return () => timers.forEach(clearTimeout);
-  }, []);
+  }, [isWalking]);
 
   // Where it starts, in units of the drawing: at first only the end of the cart
   // is on the screen.
@@ -98,10 +121,9 @@ const Opening: React.FC<OpeningProps> = ({ title, skipLabel, onDone }) => {
   };
 
   const poseAt = (seconds: number): Pose => {
-    if (!start.current) {
-      start.current = seconds;
-      from.current = comesFrom();
-    }
+    if (!from.current) from.current = comesFrom();
+    if (!isWalking) return push(0, from.current - 40);
+    start.current ||= seconds;
     const time = seconds - start.current;
     const x = from.current * (1 - way(time));
     if (time < WALK) return push((x / STRIDE) * 2 * Math.PI, x);

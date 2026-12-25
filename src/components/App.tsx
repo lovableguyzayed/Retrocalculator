@@ -96,10 +96,11 @@ export default function ChatCalculator() {
 
   // --- The robot speaks ---
 
-  // Have the voice ready before the first answer.
+  // Have the voice ready before the first answer, but do not make the start of
+  // the app slower.
   useEffect(() => {
-    loadVoice(language).catch(() => {}); // tried again, and reported, when it is needed
-  }, [language]);
+    if (!isOpening) loadVoice(language).catch(() => {}); // tried again, and reported, when it is needed
+  }, [language, isOpening]);
 
   const stopSpeechRef = React.useRef(() => {});
 

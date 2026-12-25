@@ -231,11 +231,11 @@ check("back button: the room closes, the answer is still there", is_in_front() a
 
 tap("भाव कैलकुलेटर के बारे में")
 tap("माल पकड़ो")
-tap("शुरू करें", exact=True)
-time.sleep(1)
-for _ in range(3):
-    pull("[data-robot]", 90, 0)
-    pull("[data-robot]", -90, 0)
+with film("game", seconds=11):
+    tap("शुरू करें", exact=True)
+    for _ in range(3):
+        pull("[data-robot]", 90, 0)
+        pull("[data-robot]", -90, 0)
 picture("7-game")
 drawn = page("document.querySelector('[data-robot] [data-part=figure]').getAttribute('transform')")
 check(f"the robot runs with its basket: {drawn}", "NaN" not in drawn)
@@ -256,9 +256,10 @@ time.sleep(2)
 with film("opening", seconds=9):
     open_app()
 check("Hindi and the rate are still there after a restart", find("₹42 / किलो", seconds=60) is not None)
+rate = find("₹42 / किलो")
 one, zero, clear = (find(key, exact=True) for key in ["1", "0", "साफ़"])
 with film("answer", seconds=12):
-    for x, y in [one, zero, zero]:
+    for x, y in [rate, one, zero, zero]:
         adb("shell", "input", "tap", str(x), str(y))
     time.sleep(6)
     adb("shell", "input", "tap", *map(str, clear))

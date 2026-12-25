@@ -41,21 +41,37 @@ function formatNumber(value: number, decimals: number): string {
   return value.toLocaleString('en-IN', value < 1 ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: decimals });
 }
 
+export function goodsNumber(value: number, unit: Unit): string {
+  return formatNumber(value, categoryOf(unit) === 'volume' ? 2 : 3);
+}
+
 export function formatGoods(value: number, unit: Unit, unitNames: Record<Unit, string>): string {
-  return `${formatNumber(value, categoryOf(unit) === 'volume' ? 2 : 3)} ${unitNames[unit]}`;
+  return `${goodsNumber(value, unit)} ${unitNames[unit]}`;
 }
 
 export function formatMoney(value: number): string {
   return `₹${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+export function toKilos(value: number, unit: Unit): number {
+  return (value * SIZE[unit]) / SIZE.kg;
+}
+
+// 2.381 kg (or litre) is 2 whole ones and 381 g (or ml). Rounded as text, so
+// that it always agrees with the number that formatGoods shows.
+export function splitGoods(value: number): { whole: number; rest: number } {
+  const [whole, rest] = value
+    .toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false })
+    .split('.')
+    .map(Number);
+  return { whole, rest };
+}
+
 // The same amount the way it is spoken: "2.381 kg" is "2 kg 381 g".
 export function spokenGoods(value: number, unit: Unit, unitNames: Record<Unit, string>): string {
-  if (unit === 'quintal' || unit === 'ton') return formatGoods((value * SIZE[unit]) / 1000, 'kg', unitNames);
+  if (unit === 'quintal' || unit === 'ton') return formatGoods(toKilos(value, unit), 'kg', unitNames);
   if (SIZE[unit] === 1) return '';
-  const smallest = Math.round(value * 1000);
-  const rest = smallest % 1000;
-  const whole = (smallest - rest) / 1000;
+  const { whole, rest } = splitGoods(value);
   return rest ? `${whole.toLocaleString('en-IN')} ${unitNames[unit]} ${rest} ${unitNames[unit === 'l' ? 'ml' : 'g']}` : '';
 }
 

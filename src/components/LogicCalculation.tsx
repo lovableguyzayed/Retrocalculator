@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import NumberPad from "./NumberPad";
 import Robot, { RobotState } from "./Robot";
 import RobotGame from "./RobotGame";
@@ -7,8 +7,9 @@ import SavedRates from "./SavedRates";
 import Sheet from "./Sheet";
 import { Category, UNITS, Unit, appendKey, categoryOf, costOf, formatGoods, formatMoney, goodsFor, spokenGoods } from "../calc";
 import { exitApp, useBackButton } from "../backButton";
-import type { Words } from "../language";
+import type { Language, Words } from "../language";
 import { SavedRate, addRate, isSameRate, loadRates, rateKey, rateText, removeRate, updateRates } from "../savedRates";
+import { sayCostOf, sayGoodsFor } from "../speech";
 
 export type RetroSound = 'beep' | 'confirm' | 'success' | 'select' | 'error' | 'coin' | 'reset';
 
@@ -18,9 +19,15 @@ type OpenSheet = 'rate-unit' | 'amount-unit' | 'name' | 'list' | 'about' | 'game
 
 interface LogicCalculationProps {
   t: Words;
+  language: Language;
   onSwitchLanguage: () => void;
   isSoundOn: boolean;
   onSwitchSound: () => void;
+  isAutoSpeakOn: boolean; // says each answer without being asked
+  onSwitchAutoSpeak: () => void;
+  isSpeaking: boolean;
+  speak: (words: string[], isAsked: boolean) => void;
+  stopSpeaking: () => void;
   robotState: RobotState;
   isOnline: boolean;
   playRetroSound: (type: RetroSound) => void;
@@ -40,9 +47,15 @@ const toNumber = (text: string) => parseFloat(text) || 0;
 
 const LogicCalculation: React.FC<LogicCalculationProps> = ({
   t,
+  language,
   onSwitchLanguage,
   isSoundOn,
   onSwitchSound,
+  isAutoSpeakOn,
+  onSwitchAutoSpeak,
+  isSpeaking,
+  speak,
+  stopSpeaking,
   robotState,
   isOnline,
   playRetroSound,
@@ -87,13 +100,17 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
   const amountValue = toNumber(amount);
   let answer = '';
   let spoken = '';
+  let speech: string[] = []; // the same answer as the words the robot says
   if (hasRate && amountValue > 0) {
     if (mode === 'money-to-goods') {
       const goods = goodsFor(amountValue, rate);
       answer = formatGoods(goods.value, goods.unit, t.units);
       spoken = spokenGoods(goods.value, goods.unit, t.units);
+      speech = sayGoodsFor(amountValue, goods, language);
     } else {
-      answer = formatMoney(costOf(amountValue, amountUnit, rate));
+      const cost = costOf(amountValue, amountUnit, rate);
+      answer = formatMoney(cost);
+      speech = sayCostOf({ value: amountValue, unit: amountUnit }, cost, language);
     }
   }
 
@@ -131,12 +148,25 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     return () => clearTimeout(timer);
   }, [hasRate, name, currentRate.price, currentRate.quantity, unit]);
 
-  // Let the robot react once the user stops typing.
+  // Once the user stops typing, the robot says the answer, or just reacts to it
+  // if it should not speak. Each answer gets this once, and not under a panel.
+  const calculation = answer && [mode, amountValue, amountUnit, currentRate.price, currentRate.quantity, unit].join(' ');
+  const lastReaction = useRef('');
   useEffect(() => {
-    if (!answer) return;
-    const timer = setTimeout(() => triggerRobotAnimation(mode === 'money-to-goods' ? 'excited' : 'celebrating'), 700);
+    if (!calculation) lastReaction.current = '';
+    if (!calculation || openSheet || lastReaction.current === calculation) return;
+    const isSpoken = isSoundOn && isAutoSpeakOn;
+    const timer = setTimeout(() => {
+      if (lastReaction.current === calculation) return; // heard already, with the button
+      lastReaction.current = calculation;
+      if (isSpoken && !document.hidden) speak(speech, false);
+      else triggerRobotAnimation(mode === 'money-to-goods' ? 'excited' : 'celebrating');
+    }, isSpoken ? 1000 : 700);
     return () => clearTimeout(timer);
-  }, [hasRate, mode, amountValue, amountUnit, currentRate.price, currentRate.quantity, unit]);
+  }, [calculation, language, openSheet, isSoundOn, isAutoSpeakOn]);
+
+  // What is being said must never differ from what is on the screen.
+  useEffect(() => stopSpeaking, [calculation, language, openSheet, isSoundOn]);
 
   const fields: Record<Field, [string, (value: string) => void]> = {
     price: [price, setPrice],
@@ -336,6 +366,21 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
     </button>
   );
 
+  const autoSpeakSwitch = (
+    <button
+      role="switch"
+      aria-checked={isAutoSpeakOn}
+      onClick={onSwitchAutoSpeak}
+      className="w-full min-h-[3.5rem] px-3 py-1.5 flex items-center gap-3 rounded-lg border-2 border-primary bg-bg-dark text-left"
+    >
+      <i aria-hidden="true" className="fas fa-bullhorn w-8 text-center text-xl text-accent"></i>
+      <span className="flex-1 text-white text-base font-bold leading-tight">{t.autoSpeak}</span>
+      <span aria-hidden="true" className={`w-12 h-7 p-1 flex rounded-full ${isAutoSpeakOn ? 'bg-accent justify-end' : 'bg-gray-600'}`}>
+        <span className={`w-5 h-5 rounded-full ${isAutoSpeakOn ? 'bg-bg-dark' : 'bg-gray-300'}`}></span>
+      </span>
+    </button>
+  );
+
   const settingButtons = (className: string) => (
     <div className={`flex-shrink-0 flex gap-1.5 ${className}`}>
       <button
@@ -458,14 +503,29 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
           {numberBox('amount', t.amount, '0', 'flex-1 h-12 px-3')}
           {mode === 'goods-to-money' && unitButton(amountUnit, t.amountUnit, 'amount-unit', 'h-12 text-xl')}
         </div>
-        <div className="text-center" style={FIT_BOX}>
-          <div
-            data-answer
-            className="text-accent font-black leading-tight text-[2.6rem] tiny:text-[2rem] whitespace-nowrap"
-          >
-            {answer ? <span style={fitText(`= ${answer}`)}>= {answer}</span> : <span className="text-gray-500">=</span>}
+        <div className="flex items-center gap-2">
+          <div className="flex-1 min-w-0 text-center" style={FIT_BOX}>
+            <div
+              data-answer
+              className="text-accent font-black leading-tight text-[2.6rem] tiny:text-[2rem] whitespace-nowrap"
+            >
+              {answer ? <span style={fitText(`= ${answer}`)}>= {answer}</span> : <span className="text-gray-500">=</span>}
+            </div>
+            <div className="text-white text-lg leading-tight h-6 tiny:hidden">{spoken}</div>
           </div>
-          <div className="text-white text-lg leading-tight h-6 tiny:hidden">{spoken}</div>
+          {/* Works even when the sound is off: whoever presses it wants to hear. */}
+          <button
+            onClick={() => {
+              lastReaction.current = calculation;
+              if (isSpeaking) stopSpeaking();
+              else speak(speech, true);
+            }}
+            disabled={!answer}
+            aria-label={isSpeaking ? t.stopSpeaking : t.hearAnswer}
+            className={`w-12 h-12 tiny:h-10 flex-shrink-0 rounded-lg border-2 text-xl disabled:opacity-30 ${isSpeaking ? 'border-accent bg-primary text-bg-dark' : 'border-accent bg-bg-dark text-accent'}`}
+          >
+            <i aria-hidden="true" className={`fas ${isSpeaking ? 'fa-stop' : 'fa-bullhorn'}`}></i>
+          </button>
         </div>
       </div>
 
@@ -496,6 +556,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
           <div className="space-y-2 mb-4">
             {playButton('fa-robot', t.roomTitle, t.roomAbout, () => setOpenSheet('room'))}
             {playButton('fa-gamepad', t.gameTitle, t.gameAbout, () => open('game'))}
+            {autoSpeakSwitch}
           </div>
           <p className="text-white text-base mb-4">{t.aboutText}</p>
           <h2 className="text-accent text-base font-bold mb-2">{t.privacyTitle}</h2>

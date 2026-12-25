@@ -308,6 +308,18 @@
             50% { transform: scale(1.1) translateY(-10px); }
         }
 
+        /* The bars of the mouth jump while the robot speaks. */
+        .robot-speaking .robot-mouth > div {
+            opacity: 1;
+            animation: robot-speak 0.28s ease-in-out infinite alternate;
+        }
+        .robot-speaking .robot-mouth > div:nth-child(even) { animation-duration: 0.19s; }
+        .robot-speaking .robot-body { animation: robot-nod 0.9s ease-in-out infinite; }
+        @keyframes robot-speak {
+            from { transform: scaleY(0.5); }
+            to { transform: scaleY(2.2); }
+        }
+
         /* Applying Animations */
         .robot-idle .robot-body { animation: robot-idle 4s ease-in-out infinite; }
         .robot-excited .robot-body { animation: robot-excited 1.5s ease-in-out 3; }
@@ -429,8 +441,8 @@
   no network is needed. The stylesheet is now imported in src/index.tsx.
 -->
 <script src="cordova.js"></script>
-  <script type="module" crossorigin src="./assets/index-B0k5W2_h.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-C74CVGoG.css">
+  <script type="module" crossorigin src="./assets/index--dNx8Ehc.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CiqyOCgO.css">
 </head>
 <body>
     <div id="root"></div>

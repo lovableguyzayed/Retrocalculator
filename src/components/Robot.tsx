@@ -16,7 +16,8 @@ export type RobotState =
   | 'weight-mode'
   | 'volume-mode'
   | 'confirm-rate'
-  | 'dancing';
+  | 'dancing'
+  | 'speaking';
 
 interface RobotProps {
   state: RobotState;
@@ -66,7 +67,7 @@ const Robot: React.FC<RobotProps> = ({ state, scale = 0.3, className = 'w-16' })
                               <div className="w-2 h-2 bg-white rounded-full opacity-80 absolute top-1.5 right-1.5"></div>
                             </div>
                         </div>
-                        <div className="flex space-x-1">
+                        <div className="robot-mouth flex space-x-1">
                             <div className="w-1 h-3 bg-accent/40 rounded-full animate-pulse"></div>
                             <div className="w-1 h-4 bg-accent/60 rounded-full animate-pulse delay-75"></div>
                             <div className="w-1 h-5 bg-accent/80 rounded-full animate-pulse delay-100"></div>

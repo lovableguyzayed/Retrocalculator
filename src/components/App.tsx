@@ -4,12 +4,15 @@ import ErrorNotification from "./ErrorNotification";
 import LogicCalculation from "./LogicCalculation";
 import { Language, WORDS } from "../language";
 import { loadSetting, saveSetting } from "../settings";
+import { loadVoice, sayWords } from "../voice";
 
 export default function ChatCalculator() {
   const [robotState, setRobotState] = useState<RobotState>('idle');
   const [language, setLanguage] = useState<Language>(() => (loadSetting('language') === 'en' ? 'en' : 'hi'));
   const t = WORDS[language];
   const [isSoundOn, setIsSoundOn] = useState(() => loadSetting('sound') !== 'off');
+  const [isAutoSpeakOn, setIsAutoSpeakOn] = useState(() => loadSetting('speak-answers') !== 'off');
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   
   // Custom Notification State
@@ -32,6 +35,13 @@ export default function ChatCalculator() {
     setIsSoundOn(next);
     saveSetting('sound', next ? 'on' : 'off');
     playRetroSound('confirm', next);
+  };
+
+  const switchAutoSpeak = () => {
+    const next = !isAutoSpeakOn;
+    setIsAutoSpeakOn(next);
+    saveSetting('speak-answers', next ? 'on' : 'off');
+    playRetroSound('confirm');
   };
 
   // Monitor online/offline status
@@ -68,18 +78,70 @@ export default function ChatCalculator() {
 
   const audioContextRef = React.useRef<AudioContext | null>(null);
 
+  const getAudio = (): AudioContext => {
+    if (!audioContextRef.current) {
+      audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+    }
+    const audioContext = audioContextRef.current;
+    if (audioContext.state === 'suspended') {
+      audioContext.resume();
+    }
+    return audioContext;
+  };
+
+  // --- The robot speaks ---
+
+  // Have the voice ready before the first answer.
+  useEffect(() => {
+    loadVoice(language).catch(() => {}); // tried again, and reported, when it is needed
+  }, [language]);
+
+  const stopSpeechRef = React.useRef(() => {});
+
+  const stopSpeaking = () => {
+    stopSpeechRef.current();
+    stopSpeechRef.current = () => {};
+    setIsSpeaking(false);
+  };
+
+  const speak = async (words: string[], isAsked: boolean) => {
+    stopSpeaking();
+    let isStopped = false;
+    stopSpeechRef.current = () => {
+      isStopped = true;
+    };
+    setIsSpeaking(true);
+    try {
+      const voice = await loadVoice(language);
+      if (isStopped) return;
+      const { seconds, stop } = sayWords(getAudio(), voice, words);
+      const timer = setTimeout(stopSpeaking, seconds * 1000);
+      stopSpeechRef.current = () => {
+        clearTimeout(timer);
+        stop();
+      };
+      triggerRobotAnimation('speaking', seconds * 1000);
+    } catch {
+      if (isStopped) return;
+      stopSpeaking();
+      if (isAsked) showCustomNotification(t.cannotSpeak);
+    }
+  };
+
+  // Quiet as soon as the app is not in front of the user.
+  useEffect(() => {
+    const hush = () => {
+      if (document.hidden) stopSpeaking();
+    };
+    document.addEventListener('visibilitychange', hush);
+    return () => document.removeEventListener('visibilitychange', hush);
+  }, []);
+
   const playRetroSound = (type: 'beep' | 'confirm' | 'success' | 'select' | 'error' | 'swoosh' | 'digital' | 'laser' | 'coin' | 'reset', isOn = isSoundOn) => {
     if (!isOn) return;
     try {
-      if (!audioContextRef.current) {
-        audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
-      }
-      const audioContext = audioContextRef.current;
-      
-      if (audioContext.state === 'suspended') {
-        audioContext.resume();
-      }
-      
+      const audioContext = getAudio();
+
       const playFreq = (freq: number, duration: number, type: OscillatorType = 'sine', gainVal = 0.15) => {
         const osc = audioContext.createOscillator();
         const gain = audioContext.createGain();
@@ -169,7 +231,7 @@ export default function ChatCalculator() {
 
   const robotTimerRef = React.useRef(0);
 
-  const triggerRobotAnimation = (animation: RobotState) => {
+  const triggerRobotAnimation = (animation: RobotState, forMs?: number) => {
     // Only the latest animation runs; without this an earlier one's timer would
     // cut the new one short.
     clearTimeout(robotTimerRef.current);
@@ -192,7 +254,7 @@ export default function ChatCalculator() {
       else if (animation === 'weight-mode') duration = 1600;
       else if (animation === 'volume-mode') duration = 1600;
       
-      robotTimerRef.current = window.setTimeout(() => setRobotState('idle'), duration);
+      robotTimerRef.current = window.setTimeout(() => setRobotState('idle'), forMs ?? duration);
     }, 50);
   };
 
@@ -206,10 +268,16 @@ export default function ChatCalculator() {
       <div className="h-full max-w-[600px] mx-auto flex flex-col text-white relative overflow-x-hidden overflow-y-auto">
         <LogicCalculation
           t={t}
+          language={language}
           onSwitchLanguage={switchLanguage}
           isSoundOn={isSoundOn}
           onSwitchSound={switchSound}
-          robotState={robotState}
+          isAutoSpeakOn={isAutoSpeakOn}
+          onSwitchAutoSpeak={switchAutoSpeak}
+          isSpeaking={isSpeaking}
+          speak={speak}
+          stopSpeaking={stopSpeaking}
+          robotState={robotState === 'speaking' && !isSpeaking ? 'idle' : robotState}
           isOnline={isOnline}
           playRetroSound={playRetroSound}
           triggerHaptic={triggerHaptic}

@@ -143,12 +143,39 @@ open_app()
 check("the app opens without internet", find("भाव कैलकुलेटर के बारे में", seconds=60) is not None)
 check("there really is no internet", not has_internet())
 page("window.presses = []; document.addEventListener('backbutton', () => presses.push(Math.round(performance.now())))")
+# Notes the words the robot says, and how loud the sound that leaves the app is.
+page("""(() => {
+  window.said = []; window.loudest = 0;
+  const start = AudioBufferSourceNode.prototype.start, connect = AudioNode.prototype.connect;
+  AudioBufferSourceNode.prototype.start = function (...when) { said.push(when.length); return start.apply(this, when); };
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (to instanceof AudioDestinationNode) {
+      const meter = this.context.createAnalyser(), wave = new Float32Array(meter.fftSize);
+      connect.call(this, meter);
+      const timer = setInterval(() => { meter.getFloatTimeDomainData(wave); loudest = Math.max(loudest, ...wave.map(Math.abs)); }, 40);
+      setTimeout(() => clearInterval(timer), 9000);
+    }
+    return connect.call(this, to, ...rest);
+  };
+})()""")
 time.sleep(4)
 picture("1-start")
 for key in ["4", "2", "आगे", "1", "0", "0"]:
     tap(key, exact=True)
 check("₹42 a kilo, ₹100: 2.381 किलो", find("2.381 किलो") is not None)
 picture("2-answer")
+check("the robot said the answer by itself", page("said.length") >= 7)
+find("जवाब सुनें")
+time.sleep(1)
+page("said = []; loudest = 0")
+tap("जवाब सुनें")
+time.sleep(1)
+playing = re.findall(r"^.*state:started.*$", adb("shell", "dumpsys", "audio"), re.M)
+picture("2-speaking")
+time.sleep(4)
+said, loudest = page("said.length"), page("loudest")
+check(f"button: it says all 7 words, without internet (words {said}, loudness {loudest:.2f})", said == 7 and loudest > 0.05)
+print("     Android's sound players at that moment:", [line.strip()[:160] for line in playing][:3])
 
 tap("भाव कैलकुलेटर के बारे में")
 tap("रोबोट की मस्ती")

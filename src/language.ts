@@ -43,6 +43,8 @@ const en = {
     'To remove everything, delete your saved items or uninstall the app.'
   ],
 
+  autoSpeak: 'Robot says the answer by itself',
+
   // The robot full size
   roomTitle: 'Robot Fun',
   roomAbout: 'It dances, bends, and repeats what you say',
@@ -93,6 +95,7 @@ const en = {
   cannotOpenRates: 'Could not open your saved rates. Please close the app and open it again.',
   cannotSaveRate: 'This rate could not be saved on the phone. You can still calculate with it now.',
   cannotDeleteRate: 'This rate could not be deleted. Please try again.',
+  cannotSpeak: 'The robot could not speak. The answer on the screen is still right.',
 
   // Read aloud by the phone's screen reader for buttons without words
   ratePrice: 'Rate price',
@@ -106,6 +109,8 @@ const en = {
   deleteItem: (name: string) => `Delete ${name}`,
   deleteDigit: 'Delete last digit',
   close: 'Close',
+  hearAnswer: 'Hear the answer',
+  stopSpeaking: 'Stop speaking',
   soundOff: 'Turn sound off',
   soundOn: 'Turn sound on',
 
@@ -155,6 +160,8 @@ const hi: Words = {
     'सब कुछ मिटाने के लिए सेव किया सामान हटाएँ, या ऐप अनइंस्टॉल करें।'
   ],
 
+  autoSpeak: 'रोबोट जवाब खुद बोलकर सुनाए',
+
   roomTitle: 'रोबोट की मस्ती',
   roomAbout: 'नाचे, मुड़े, आपकी बात दोहराए',
   roomHint: 'मेरे हाथ, पैर या सिर पकड़कर मोड़ें',
@@ -202,6 +209,7 @@ const hi: Words = {
   cannotOpenRates: 'सेव किए हुए भाव नहीं खुल पाए। ऐप बंद करके दोबारा खोलें।',
   cannotSaveRate: 'यह भाव फ़ोन में सेव नहीं हो पाया। अभी का हिसाब फिर भी कर सकते हैं।',
   cannotDeleteRate: 'यह भाव नहीं हट पाया। दोबारा कोशिश करें।',
+  cannotSpeak: 'रोबोट बोल नहीं पाया। स्क्रीन पर दिख रहा जवाब सही है।',
 
   ratePrice: 'भाव के रुपये',
   rateQuantity: 'भाव की मात्रा',
@@ -214,6 +222,8 @@ const hi: Words = {
   deleteItem: (name) => `${name} हटाएँ`,
   deleteDigit: 'आखिरी अंक मिटाएँ',
   close: 'बंद करें',
+  hearAnswer: 'जवाब सुनें',
+  stopSpeaking: 'बोलना रोकें',
   soundOff: 'आवाज़ बंद करें',
   soundOn: 'आवाज़ चालू करें',
 

@@ -28,6 +28,7 @@ Hindi:
 
     क्या-क्या है:
     • नंबर दबाते ही जवाब, कोई अलग बटन नहीं
+    • रोबोट जवाब बोलकर भी सुनाता है: "सौ रुपये में, दो किलो तीन सौ इक्यासी ग्राम"। चाहें तो इसे बंद करें
     • रोज़ के भाव नाम के साथ सेव करें, अगली बार एक टैप में हिसाब
     • किलो, ग्राम, क्विंटल, टन, लीटर और एमएल
     • "100 ग्राम का भाव" जैसे भाव भी
@@ -48,6 +49,7 @@ English:
 
     What it does:
     • The answer appears as you type
+    • The robot also says the answer aloud, in Hindi or English. You can turn this off
     • Save your daily rates by name and reuse them with one tap
     • kg, gram, quintal, ton, litre and ml
     • Works with rates such as "per 100 g" too

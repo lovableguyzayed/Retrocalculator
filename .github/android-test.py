@@ -264,6 +264,31 @@ with film("answer", seconds=12):
     time.sleep(6)
     adb("shell", "input", "tap", *map(str, clear))
 
+# The same app on other devices: the screen of the emulator is given their size.
+for device, size, density in [("small phone", "720x1280", 320), ("phone with a large display size", "1080x2400", 540),
+                              ("tablet", "1600x2560", 320)]:
+    adb("shell", "am", "force-stop", APP)
+    adb("shell", "wm", "size", size)
+    adb("shell", "wm", "density", str(density))
+    time.sleep(4)
+    open_app()
+    tap("₹42 / किलो")
+    for key in "100":
+        tap(key, exact=True)
+    is_right = find("2.381 किलो", seconds=5) is not None
+    width, height, fits = page("""(() => {
+        const box = element => element.getBoundingClientRect();
+        const key = name => box([...document.querySelectorAll('button')].find(b => b.textContent === name && !b.ariaLabel));
+        const robot = box(document.querySelector('[data-robot-act] [data-part=body]'));
+        const answer = box(document.querySelector('[data-answer]'));
+        return [innerWidth, innerHeight, robot.top >= 0 && robot.height > 40
+            && answer.bottom <= key('1').top && key('00').bottom <= innerHeight];
+    })()""")
+    check(f"{device}, {width}x{height}: robot, answer and keys are all on the screen", is_right and fits)
+    picture("8-" + device.replace(" ", "-"))
+adb("shell", "wm", "size", "reset")
+adb("shell", "wm", "density", "reset")
+
 crashes = adb("logcat", "-d", "-b", "crash")
 check("no crash", APP not in crashes)
 errors = [line for line in adb("logcat", "-d").splitlines() if "chromium" in line and "CONSOLE" in line]

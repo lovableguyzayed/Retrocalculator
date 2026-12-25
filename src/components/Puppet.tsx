@@ -70,12 +70,15 @@ const Leg: React.FC<{ side: 'L' | 'R' }> = ({ side }) => {
   );
 };
 
+// The part of the drawing that always has to fit: the robot with its arms down.
+export const VIEW = { left: -25, top: -10, width: 450, height: 600 };
+
 const MIRROR = 'translate(400 0) scale(-1 1)';
 
 const Puppet = React.forwardRef<SVGSVGElement, PuppetProps>(({ face }, ref) => {
   const eye = face === 'listening' ? '#4ade80' : '#EFEFBB';
   return (
-    <svg ref={ref} aria-hidden="true" viewBox="-70 -10 540 600" className="w-full h-full overflow-visible touch-none">
+    <svg ref={ref} aria-hidden="true" viewBox={`${VIEW.left} ${VIEW.top} ${VIEW.width} ${VIEW.height}`} className="w-full h-full overflow-visible touch-none">
       <defs>
         <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#9ca3af" />

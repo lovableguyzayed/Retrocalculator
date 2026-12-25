@@ -49,7 +49,7 @@ const SavedRates: React.FC<SavedRatesProps> = ({ t, rates, onSelect, onDelete })
           <div key={key} className="flex rounded-lg border-2 border-primary bg-bg-dark overflow-hidden">
             <button
               onClick={() => onSelect(rate)}
-              className="flex-1 min-w-0 min-h-[56px] px-3 py-2 text-left active:bg-primary/30 transition-colors flex items-center justify-between gap-3"
+              className="flex-1 min-w-0 min-h-[3.5rem] px-3 py-2 text-left active:bg-primary/30 transition-colors flex items-center justify-between gap-3"
             >
               <span className="text-white text-lg font-bold break-words min-w-0">{title}</span>
               <span className="text-accent text-base text-right flex-shrink-0">{rateText(rate, t.units)}</span>

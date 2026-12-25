@@ -18,7 +18,7 @@ const STAY = 1.0;
 const FADE = 0.25;
 
 const HEIGHT_REM = 14;
-const ASIDE_REM = 6; // the drawing is as wide as the robot; the cart stands out to the right
+const ASIDE_REM = 5; // the drawing is as wide as the robot; the cart stands out to the right
 const CART_END = 324; // in units of the drawing
 const STRIDE = 105; // units for two steps
 

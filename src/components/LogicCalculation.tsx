@@ -409,14 +409,15 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
 
   return (
     <>
-      {/* Robot + what to do now */}
-      <div className="h-[14vh] max-h-[130px] short:h-14 mini:hidden flex-shrink-0 flex items-center gap-1.5 px-2 narrow:px-1 border-b-2 border-primary bg-gradient-to-r from-bg-dark via-bg-card to-bg-dark relative">
+      {/* Robot + what to do now. It shares the free height with the amount and the
+          answer below, so that neither is squeezed on any phone. */}
+      <div className="flex-grow flex-shrink-0 basis-14 min-h-0 max-h-32 mini:hidden flex items-center gap-1.5 px-2 narrow:px-1 border-b-2 border-primary bg-gradient-to-r from-bg-dark via-bg-card to-bg-dark relative">
         <button onClick={() => open('about')} aria-label={t.about} className="relative h-full flex-shrink-0">
           <Robot act={robotAct} isResting={openSheet === 'game' || openSheet === 'room'} className="h-full w-16" />
           <i aria-hidden="true" className="fas fa-gamepad absolute top-1 left-1 text-accent text-sm"></i>
         </button>
         <div className="chat-bubble-retro py-1.5 px-2.5 narrow:px-1.5">
-          <div aria-live="polite" className="text-white text-base font-medium leading-snug short:text-[15px] short:leading-tight narrow:text-sm line-clamp-2">{message}</div>
+          <div aria-live="polite" className="text-white text-base font-medium leading-tight narrow:text-sm line-clamp-2">{message}</div>
         </div>
         {settingButtons('')}
         {!isOnline && (
@@ -428,7 +429,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
 
       {/* Saved items */}
       <div className="flex-shrink-0 flex gap-2 px-3 pt-2 short:pt-1">
-        <div className="flex-1 min-w-0 h-[52px] short:h-11 flex items-center gap-2 overflow-x-auto">
+        <div className="fade-end flex-1 min-w-0 h-[3.25rem] short:h-11 flex items-center gap-2 overflow-x-auto">
           {savedRates.length === 0 && <div className="text-gray-300 text-sm">{t.noSavedItems}</div>}
           {savedRates.map(saved => {
             const isCurrent = rateKey(saved) === rateKey(currentRate) && isSameRate(saved, currentRate);
@@ -437,22 +438,23 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
                 key={rateKey(saved)}
                 onClick={() => selectRate(saved)}
                 aria-pressed={isCurrent}
-                className={`flex-shrink-0 max-w-[9rem] h-[52px] short:h-11 px-3 rounded-lg border-2 text-left ${isCurrent ? 'bg-primary/40 border-accent' : 'bg-bg-dark border-primary'}`}
+                className={`flex-shrink-0 max-w-[9rem] h-[3.25rem] short:h-11 px-3 rounded-lg border-2 text-left ${isCurrent ? 'bg-primary/40 border-accent' : 'bg-bg-dark border-primary'}`}
               >
                 <div className="text-white text-base font-bold truncate leading-tight">{saved.name || t.lastRate}</div>
                 <div className="text-accent text-sm truncate leading-tight">{rateText(saved, t.units)}</div>
               </button>
             );
           })}
+          <span className="w-3 flex-shrink-0"></span>
         </div>
         {/* On the shortest phones the header with these buttons is hidden. */}
         {settingButtons('hidden mini:flex')}
         {savedRates.length > 0 && (
           <>
-            <button onClick={startNewRate} aria-label={t.newRate} className="w-11 h-[52px] short:h-11 flex-shrink-0 rounded-lg border-2 border-accent bg-bg-dark text-accent text-xl">
+            <button onClick={startNewRate} aria-label={t.newRate} className="w-11 h-[3.25rem] short:h-11 flex-shrink-0 rounded-lg border-2 border-accent bg-bg-dark text-accent text-xl">
               <i aria-hidden="true" className="fas fa-plus"></i>
             </button>
-            <button onClick={() => open('list')} aria-label={t.savedItems} className="w-11 h-[52px] short:h-11 flex-shrink-0 rounded-lg border-2 border-primary bg-bg-dark text-white text-xl">
+            <button onClick={() => open('list')} aria-label={t.savedItems} className="w-11 h-[3.25rem] short:h-11 flex-shrink-0 rounded-lg border-2 border-primary bg-bg-dark text-white text-xl">
               <i aria-hidden="true" className="fas fa-list-ul"></i>
             </button>
           </>
@@ -498,7 +500,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
       </div>
 
       {/* Amount and answer */}
-      <div className="flex-1 min-h-0 flex flex-col justify-evenly px-3 py-1">
+      <div className="flex-grow flex-shrink basis-36 tiny:basis-28 min-h-0 flex flex-col justify-evenly px-3 py-1">
         <div className="flex items-center gap-2 h-12 text-3xl">
           {mode === 'money-to-goods' && <span className="text-white font-bold">₹</span>}
           {numberBox('amount', t.amount, '0', 'flex-1 h-12 px-3')}

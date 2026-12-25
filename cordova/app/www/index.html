@@ -60,14 +60,15 @@
          * (padding, fonts, header, inputs...) proportionally on every device.
          *
          * We size it by min(vw, vh) so it follows the smaller side of the screen.
-         * It never goes below 16px, which keeps the smallest text at 14px.
+         * It never goes below 16px, which keeps the smallest text at 14px. A tablet
+         * shows the same picture as a phone, only larger.
          * src/textFit.ts sets the same value at runtime; keep the two in step.
          *
          * -webkit-text-size-adjust:100% stops mobile WebViews from auto-inflating
          * text independently of this scale.
          */
         html {
-            font-size: clamp(16px, min(4.44vw, 2.2vh), 20px);
+            font-size: clamp(16px, min(4.44vw, 2.2vh), 32px);
             -webkit-text-size-adjust: 100%;
             -moz-text-size-adjust: 100%;
                  text-size-adjust: 100%;
@@ -178,6 +179,18 @@
             transform: rotate(45deg);
         }
 
+        /* A row that scrolls sideways fades out where it goes on. */
+        .fade-end {
+            -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.25rem), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - 1.25rem), transparent);
+        }
+
+        /* The same for a sheet with more text than fits; its lower edge is 1rem. */
+        .fade-below {
+            -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1rem), transparent);
+            mask-image: linear-gradient(to bottom, #000 calc(100% - 1rem), transparent);
+        }
+
         .border-3 { border-width: 3px; }
         .w-30 { width: 7.5rem; }
         
@@ -199,8 +212,8 @@
   no network is needed. The stylesheet is now imported in src/index.tsx.
 -->
 <script src="cordova.js"></script>
-  <script type="module" crossorigin src="./assets/index-D0Hqbha7.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CeZKVCMI.css">
+  <script type="module" crossorigin src="./assets/index-BOwxL3xr.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CYf4nO9F.css">
 </head>
 <body>
     <div id="root"></div>

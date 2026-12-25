@@ -13,7 +13,7 @@
  * (scale ~= 1, the common case) this is a harmless no-op.
  *
  * It also owns the responsive root size: min(4.44vw, 2.2vh) clamped to
- * [16px, 20px]. 16px is the floor so that the smallest text (text-sm) is never
+ * [16px, 32px]. 16px is the floor so that the smallest text (text-sm) is never
  * below 14px, which is what people can still read in a shop or in sunlight.
  */
 
@@ -49,7 +49,7 @@ function intendedRootPx(): number {
   const vw = document.documentElement.clientWidth || window.innerWidth || 360;
   const vh = document.documentElement.clientHeight || window.innerHeight || 640;
   const fluid = Math.min(0.0444 * vw, 0.022 * vh); // min(4.44vw, 2.2vh)
-  return Math.max(16, Math.min(fluid, 20)); // clamp(16px, fluid, 20px)
+  return Math.max(16, Math.min(fluid, 32)); // clamp(16px, fluid, 32px)
 }
 
 function applyRootSize(): void {
@@ -57,12 +57,14 @@ function applyRootSize(): void {
   // Ignore tiny deviations so normal devices are untouched (no jitter).
   if (scale > 0.97 && scale < 1.03) scale = 1;
   const target = intendedRootPx() / scale;
-  const safe = Math.max(9, Math.min(target, 22)); // hard safety bounds
+  const safe = Math.max(9, Math.min(target, 34)); // hard safety bounds
   document.documentElement.style.fontSize = safe + 'px';
 }
 
 let raf = 0;
 function schedule(): void {
+  // The keyboard makes the window lower, but the screen is still the same size.
+  if (document.activeElement instanceof HTMLInputElement) return;
   if (raf) cancelAnimationFrame(raf);
   raf = requestAnimationFrame(applyRootSize);
 }

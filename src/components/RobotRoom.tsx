@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import Puppet, { Face } from "./Puppet";
+import Puppet, { Face, VIEW } from "./Puppet";
 import { useBackButton } from "../backButton";
 import { BEAT, newRoutine, playEighth, stepAt } from "../dance";
 import type { Words } from "../language";
@@ -26,6 +26,7 @@ interface Grab {
 }
 
 const PARTS = Object.keys(STRAIGHT) as Part[];
+const DANCE_WIDTH = 620; // with the arms spread, in units of the drawing
 const now = () => performance.now() / 1000;
 
 const RobotRoom: React.FC<RobotRoomProps> = ({ t, isSoundOn, onSwitchSound, onClose }) => {
@@ -328,6 +329,13 @@ const RobotRoom: React.FC<RobotRoomProps> = ({ t, isSoundOn, onSwitchSound, onCl
     </button>
   );
 
+  // With its arms spread it is wider than most phones, so it steps back to dance.
+  const danceSize = () => {
+    const { clientWidth, clientHeight } = svgRef.current!.parentElement!;
+    const near = Math.min(clientWidth / VIEW.width, clientHeight / VIEW.height);
+    return Math.min(1, clientWidth / DANCE_WIDTH / near);
+  };
+
   return (
     <div role="dialog" aria-label={t.roomTitle} className="absolute inset-0 z-50 bg-bg-dark flex flex-col select-none">
       <div className="h-14 flex-shrink-0 flex items-center gap-2 px-3 border-b-2 border-primary bg-bg-card">
@@ -355,7 +363,9 @@ const RobotRoom: React.FC<RobotRoomProps> = ({ t, isSoundOn, onSwitchSound, onCl
         onPointerUp={letGo}
         onPointerCancel={letGo}
       >
-        <Puppet ref={svgRef} face={face} />
+        <div className="h-full transition-transform duration-500" style={{ transform: `scale(${mode === 'dance' ? danceSize() : 1})` }}>
+          <Puppet ref={svgRef} face={face} />
+        </div>
       </div>
 
       <div className="flex-shrink-0 grid grid-cols-3 gap-2 p-3 border-t-2 border-primary bg-bg-card">

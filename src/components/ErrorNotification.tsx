@@ -17,7 +17,7 @@ const ErrorNotification: React.FC<ErrorNotificationProps> = ({ title, message, c
       onClick={onClose}
     >
       <div 
-        className="bg-bg-card border-2 border-red-500 rounded-xl w-[85%] max-w-[300px] md:max-w-sm shadow-[0_0_50px_rgba(220,38,38,0.4)] relative overflow-hidden modal-enter flex flex-col"
+        className="bg-bg-card border-2 border-red-500 rounded-xl w-[85%] max-w-[20rem] shadow-[0_0_50px_rgba(220,38,38,0.4)] relative overflow-hidden modal-enter flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.1)_50%)] bg-[length:100%_4px] pointer-events-none z-0"></div>

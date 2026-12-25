@@ -252,7 +252,7 @@ export default function ChatCalculator() {
 
   return (
     <div className="h-screen bg-bg-dark">
-      <div className="h-full max-w-[600px] mx-auto flex flex-col text-white relative overflow-x-hidden overflow-y-auto">
+      <div className="h-full max-w-[37.5rem] mx-auto flex flex-col text-white relative overflow-x-hidden overflow-y-auto">
         <LogicCalculation
           t={t}
           language={language}

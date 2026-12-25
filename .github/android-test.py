@@ -137,6 +137,31 @@ def open_app():
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
 
 
+def start_app():
+    """Starts the app anew; the seconds until the calculator can be used."""
+    adb("shell", "am", "force-stop", APP)
+    time.sleep(1)
+    begin = time.time()
+    open_app()
+    while time.time() - begin < 60:
+        try:
+            if page("!!document.querySelector('[data-answer]') && !document.querySelector('[data-opening]')"):
+                return round(time.time() - begin, 1)
+        except (OSError, LookupError, websocket.WebSocketException):
+            pass  # the page is not there yet
+        time.sleep(0.5)
+    return None
+
+
+def has_hung():
+    """Whether Android asks to close the app. It is told to wait, as a person would."""
+    if find("isn't responding", seconds=0) is None:
+        return False
+    tap("Wait", exact=True)
+    time.sleep(5)
+    return True
+
+
 def has_internet():
     return adb("shell", "nc -w 4 8.8.8.8 53 </dev/null >/dev/null 2>&1; echo $?").strip() == "0"
 
@@ -264,18 +289,22 @@ with film("answer", seconds=12):
     time.sleep(6)
     adb("shell", "input", "tap", *map(str, clear))
 
+starts, hung = [], 0
+for _ in range(6):
+    starts.append(start_app())
+    hung += has_hung()
+check(f"six more starts, seconds until it can be used: {starts}, hung {hung} times", None not in starts and not hung)
+
 # The same app on other devices: the screen of the emulator is given their size.
+# Android draws everything anew then, which keeps the emulator busy for a while.
 for device, size, density in [("small phone", "720x1280", 320), ("phone with a large display size", "1080x2400", 540),
                               ("tablet", "800x1280", 160), ("sharp tablet", "1600x2560", 320)]:
     adb("shell", "am", "force-stop", APP)
     adb("shell", "wm", "size", size)
     adb("shell", "wm", "density", str(density))
-    time.sleep(4)
-    open_app()
-    find("₹42 / किलो", seconds=60)
-    # The calculator can be read behind the opening, but a tap would only end that.
-    while page("!!document.querySelector('[data-opening]')"):
-        time.sleep(1)
+    time.sleep(20)
+    print(f"     {device}: load {adb('shell', 'cat', '/proc/loadavg').split()[0]}, "
+          f"started in {start_app()} s, hung: {has_hung()}", flush=True)
     tap("₹42 / किलो")
     for key in "100":
         tap(key, exact=True)
@@ -300,8 +329,10 @@ check("the app always responds", start is None)
 if start is not None:
     print("\n".join("     " + line[33:200] for line in hangs[start:start + 30]))
     trace = adb("shell", "dumpsys", "dropbox", "--print", "data_app_anr")
-    stood = trace.find('"main" prio')
-    print("\n".join("     " + line[:160] for line in trace[stood:stood + 5000].splitlines()[:45]))
+    for thread in ['"main" prio', '"RenderThread"', '"Chrome_InProcGpuThread"', '"Chrome_InProcGp']:
+        stood = trace.find(thread)
+        if stood >= 0:
+            print("\n".join("     " + line[:150] for line in trace[stood:].split("\n\n")[0].splitlines()[:24]))
 
 crashes = adb("logcat", "-d", "-b", "crash")
 check("no crash", APP not in crashes)

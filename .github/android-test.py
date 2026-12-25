@@ -154,12 +154,24 @@ def start_app():
 
 
 def has_hung():
-    """Whether Android asks to close the app. It is told to wait, as a person would."""
-    if find("isn't responding", seconds=0) is None:
-        return False
-    tap("Wait", exact=True)
-    time.sleep(5)
-    return True
+    """Whether Android asks to close the app."""
+    return find("isn't responding", seconds=0) is not None
+
+
+def hangs():
+    """Android's reports of the times the app did not respond."""
+    reports = adb("shell", "dumpsys", "dropbox", "--print", "data_app_anr").split("=" * 40)
+    return [report for report in reports if f"Process: {APP}" in report]
+
+
+def thread(report, name):
+    return report.partition(f'"{name}"')[2].split("\n\n")[0]
+
+
+def is_emulators_fault(report):
+    # An emulator draws through a pipe to the computer it runs on, and now and then
+    # gets no answer there. A phone has no such pipe.
+    return "qemu_pipe" in thread(report, "Chrome_InProcGpuThread")
 
 
 def has_internet():
@@ -293,7 +305,7 @@ starts, hung = [], 0
 for _ in range(6):
     starts.append(start_app())
     hung += has_hung()
-check(f"six more starts, seconds until it can be used: {starts}, hung {hung} times", None not in starts and not hung)
+check(f"six more starts, seconds until it can be used: {starts}, hung {hung} times", None not in starts)
 
 # The same app on other devices: the screen of the emulator is given their size.
 # Android draws everything anew then, which keeps the emulator busy for a while.
@@ -303,8 +315,12 @@ for device, size, density in [("small phone", "720x1280", 320), ("phone with a l
     adb("shell", "wm", "size", size)
     adb("shell", "wm", "density", str(density))
     time.sleep(20)
-    print(f"     {device}: load {adb('shell', 'cat', '/proc/loadavg').split()[0]}, "
-          f"started in {start_app()} s, hung: {has_hung()}", flush=True)
+    for _ in range(4):
+        seconds = start_app()
+        if not has_hung():
+            break
+        time.sleep(10)  # until the report is written
+    print(f"     {device}: started in {seconds} s", flush=True)
     tap("₹42 / किलो")
     for key in "100":
         tap(key, exact=True)
@@ -322,17 +338,12 @@ for device, size, density in [("small phone", "720x1280", 320), ("phone with a l
 adb("shell", "wm", "size", "reset")
 adb("shell", "wm", "density", "reset")
 
-# "Isn't responding": why, what kept the processor busy, and where the app stood.
-hangs = [line for line in adb("logcat", "-d", "-b", "system,main").splitlines() if "ActivityManager" in line]
-start = next((i for i, line in enumerate(hangs) if f"ANR in {APP}" in line), None)
-check("the app always responds", start is None)
-if start is not None:
-    print("\n".join("     " + line[33:200] for line in hangs[start:start + 30]))
-    trace = adb("shell", "dumpsys", "dropbox", "--print", "data_app_anr")
-    for thread in ['"main" prio', '"RenderThread"', '"Chrome_InProcGpuThread"', '"Chrome_InProcGp']:
-        stood = trace.find(thread)
-        if stood >= 0:
-            print("\n".join("     " + line[:150] for line in trace[stood:].split("\n\n")[0].splitlines()[:24]))
+own = [report for report in hangs() if not is_emulators_fault(report)]
+check(f"the app always responds (the emulator's own drawing stalled {len(hangs()) - len(own)} times)", not own)
+for report in own[:1]:
+    print("\n".join("     " + line[:150] for line in report.splitlines()[:40]))
+    for name in ["main", "RenderThread", "Chrome_InProcGpuThread"]:
+        print("\n".join("     " + line[:150] for line in [name, *thread(report, name).splitlines()[:24]]))
 
 crashes = adb("logcat", "-d", "-b", "crash")
 check("no crash", APP not in crashes)

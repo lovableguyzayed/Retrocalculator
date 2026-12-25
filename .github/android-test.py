@@ -272,6 +272,10 @@ for device, size, density in [("small phone", "720x1280", 320), ("phone with a l
     adb("shell", "wm", "density", str(density))
     time.sleep(4)
     open_app()
+    find("₹42 / किलो", seconds=60)
+    # The calculator can be read behind the opening, but a tap would only end that.
+    while page("!!document.querySelector('[data-opening]')"):
+        time.sleep(1)
     tap("₹42 / किलो")
     for key in "100":
         tap(key, exact=True)

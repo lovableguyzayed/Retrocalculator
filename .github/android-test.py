@@ -253,7 +253,7 @@ check("back twice: the app closes", not is_in_front())
 
 adb("shell", "am", "force-stop", APP)
 time.sleep(2)
-with film("opening", seconds=9):
+with film("opening", seconds=16):
     open_app()
 check("Hindi and the rate are still there after a restart", find("₹42 / किलो", seconds=60) is not None)
 rate = find("₹42 / किलो")

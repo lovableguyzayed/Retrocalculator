@@ -279,7 +279,7 @@ for device, size, density in [("small phone", "720x1280", 320), ("phone with a l
     width, height, fits = page("""(() => {
         const box = element => element.getBoundingClientRect();
         const key = name => box([...document.querySelectorAll('button')].find(b => b.textContent === name && !b.ariaLabel));
-        const robot = box(document.querySelector('[data-robot-act] [data-part=body]'));
+        const robot = box(document.querySelector('[data-robot-act] [data-part=figure]'));
         const answer = box(document.querySelector('[data-answer]'));
         return [innerWidth, innerHeight, robot.top >= 0 && robot.height > 40
             && answer.bottom <= key('1').top && key('00').bottom <= innerHeight];

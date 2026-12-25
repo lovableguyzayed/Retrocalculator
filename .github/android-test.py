@@ -266,7 +266,7 @@ with film("answer", seconds=12):
 
 # The same app on other devices: the screen of the emulator is given their size.
 for device, size, density in [("small phone", "720x1280", 320), ("phone with a large display size", "1080x2400", 540),
-                              ("tablet", "1600x2560", 320)]:
+                              ("tablet", "800x1280", 160), ("sharp tablet", "1600x2560", 320)]:
     adb("shell", "am", "force-stop", APP)
     adb("shell", "wm", "size", size)
     adb("shell", "wm", "density", str(density))
@@ -292,6 +292,16 @@ for device, size, density in [("small phone", "720x1280", 320), ("phone with a l
     picture("8-" + device.replace(" ", "-"))
 adb("shell", "wm", "size", "reset")
 adb("shell", "wm", "density", "reset")
+
+# "Isn't responding": why, what kept the processor busy, and where the app stood.
+hangs = [line for line in adb("logcat", "-d", "-b", "system,main").splitlines() if "ActivityManager" in line]
+start = next((i for i, line in enumerate(hangs) if f"ANR in {APP}" in line), None)
+check("the app always responds", start is None)
+if start is not None:
+    print("\n".join("     " + line[33:200] for line in hangs[start:start + 30]))
+    trace = adb("shell", "dumpsys", "dropbox", "--print", "data_app_anr")
+    stood = trace.find('"main" prio')
+    print("\n".join("     " + line[:160] for line in trace[stood:stood + 5000].splitlines()[:45]))
 
 crashes = adb("logcat", "-d", "-b", "crash")
 check("no crash", APP not in crashes)

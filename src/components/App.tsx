@@ -1,14 +1,19 @@
 import React, { useState, useEffect } from "react";
-import { RobotState } from "./Robot";
+import type { RobotAct } from "./Robot";
 import ErrorNotification from "./ErrorNotification";
 import LogicCalculation from "./LogicCalculation";
+import Opening from "./Opening";
 import { Language, WORDS } from "../language";
+import { RobotState, actMs } from "../robotActs";
 import { loadSetting, saveSetting } from "../settings";
 import { loadVoice, sayWords } from "../voice";
 
+const AT_EASE: RobotAct = { state: 'idle' };
+
 export default function ChatCalculator() {
-  const [robotState, setRobotState] = useState<RobotState>('idle');
-  const [language, setLanguage] = useState<Language>(() => (loadSetting('language') === 'en' ? 'en' : 'hi'));
+  const [isOpening, setIsOpening] = useState(true);
+  const [robotAct, setRobotAct] = useState(AT_EASE);
+  const [language, setLanguage] = useState<Language>(() => (loadSetting('language') === 'hi' ? 'hi' : 'en'));
   const t = WORDS[language];
   const [isSoundOn, setIsSoundOn] = useState(() => loadSetting('sound') !== 'off');
   const [isAutoSpeakOn, setIsAutoSpeakOn] = useState(() => loadSetting('speak-answers') !== 'off');
@@ -232,36 +237,17 @@ export default function ChatCalculator() {
   const robotTimerRef = React.useRef(0);
 
   const triggerRobotAnimation = (animation: RobotState, forMs?: number) => {
-    // Only the latest animation runs; without this an earlier one's timer would
-    // cut the new one short.
+    // Only the latest act runs; without this an earlier one's timer would cut
+    // the new one short.
     clearTimeout(robotTimerRef.current);
-    setRobotState('idle');
-    robotTimerRef.current = window.setTimeout(() => {
-      setRobotState(animation);
-      let duration = 3000;
-      if (animation === 'confirm-rate') duration = 1600;
-      else if (animation === 'excited') duration = 4500;
-      else if (animation === 'glitching') duration = 800;
-      else if (animation === 'nodding') duration = 1500;
-      else if (animation === 'teleporting') duration = 1200;
-      else if (animation === 'processing') duration = 2000;
-      else if (animation === 'thinking') duration = 2500;
-      else if (animation === 'scanning') duration = 2000;
-      else if (animation === 'amazed') duration = 2000;
-      else if (animation === 'dancing') duration = 4200;
-      else if (animation === 'celebrating') duration = 1000;
-      else if (animation === 'wave') duration = 3600;
-      else if (animation === 'weight-mode') duration = 1600;
-      else if (animation === 'volume-mode') duration = 1600;
-      
-      robotTimerRef.current = window.setTimeout(() => setRobotState('idle'), forMs ?? duration);
-    }, 50);
+    setRobotAct({ state: animation });
+    robotTimerRef.current = window.setTimeout(() => setRobotAct(AT_EASE), forMs ?? actMs(animation));
   };
 
-  // Robot waves hello when the app opens.
-  useEffect(() => {
+  const endOpening = () => {
+    setIsOpening(false);
     triggerRobotAnimation('wave');
-  }, []);
+  };
 
   return (
     <div className="h-screen bg-bg-dark">
@@ -277,7 +263,7 @@ export default function ChatCalculator() {
           isSpeaking={isSpeaking}
           speak={speak}
           stopSpeaking={stopSpeaking}
-          robotState={robotState === 'speaking' && !isSpeaking ? 'idle' : robotState}
+          robotAct={robotAct.state === 'speaking' && !isSpeaking ? AT_EASE : robotAct}
           isOnline={isOnline}
           playRetroSound={playRetroSound}
           triggerHaptic={triggerHaptic}
@@ -285,6 +271,8 @@ export default function ChatCalculator() {
           showCustomNotification={showCustomNotification}
         />
       </div>
+
+      {isOpening && <Opening title={t.appName} skipLabel={t.openCalculator} onDone={endOpening} />}
 
       {showNotification && (
         <ErrorNotification

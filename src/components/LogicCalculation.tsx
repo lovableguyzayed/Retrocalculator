@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import NumberPad from "./NumberPad";
-import Robot, { RobotState } from "./Robot";
+import Robot, { RobotAct } from "./Robot";
+import type { RobotState } from "../robotActs";
 import RobotGame from "./RobotGame";
 import RobotRoom from "./RobotRoom";
 import SavedRates from "./SavedRates";
@@ -28,7 +29,7 @@ interface LogicCalculationProps {
   isSpeaking: boolean;
   speak: (words: string[], isAsked: boolean) => void;
   stopSpeaking: () => void;
-  robotState: RobotState;
+  robotAct: RobotAct;
   isOnline: boolean;
   playRetroSound: (type: RetroSound) => void;
   triggerHaptic: (intensity?: 'light' | 'medium' | 'heavy') => void;
@@ -56,7 +57,7 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
   isSpeaking,
   speak,
   stopSpeaking,
-  robotState,
+  robotAct,
   isOnline,
   playRetroSound,
   triggerHaptic,
@@ -409,9 +410,9 @@ const LogicCalculation: React.FC<LogicCalculationProps> = ({
   return (
     <>
       {/* Robot + what to do now */}
-      <div className="h-[12vh] max-h-[120px] short:h-14 mini:hidden flex-shrink-0 flex items-center gap-1.5 px-2 narrow:px-1 border-b-2 border-primary bg-gradient-to-r from-bg-dark via-bg-card to-bg-dark relative">
+      <div className="h-[14vh] max-h-[130px] short:h-14 mini:hidden flex-shrink-0 flex items-center gap-1.5 px-2 narrow:px-1 border-b-2 border-primary bg-gradient-to-r from-bg-dark via-bg-card to-bg-dark relative">
         <button onClick={() => open('about')} aria-label={t.about} className="relative h-full flex-shrink-0">
-          <Robot state={robotState} />
+          <Robot act={robotAct} isResting={openSheet === 'game' || openSheet === 'room'} className="h-full w-16" />
           <i aria-hidden="true" className="fas fa-gamepad absolute top-1 left-1 text-accent text-sm"></i>
         </button>
         <div className="chat-bubble-retro py-1.5 px-2.5 narrow:px-1.5">

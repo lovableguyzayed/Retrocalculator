@@ -4,6 +4,7 @@ written on the screen, taps it, and checks what appears. Run by build-apk.yml.
     python3 android-test.py app-debug.apk
 """
 import base64
+import contextlib
 import json
 import re
 import subprocess
@@ -80,6 +81,19 @@ def picture(name):
         pass
 
 
+@contextlib.contextmanager
+def film(name, seconds):
+    """Films the screen while something happens."""
+    recorder = subprocess.Popen(["adb", "shell", "screenrecord", "--size", "360x800", "--bit-rate", "600000",
+                                 "--time-limit", str(seconds), "/sdcard/film.mp4"])
+    time.sleep(1.5)
+    yield
+    recorder.wait()
+    film = base64.b64encode(adb("exec-out", "cat", "/sdcard/film.mp4", binary=True)).decode()
+    for start in range(0, len(film), 30000):
+        print(f"FILM {name} {film[start:start + 30000]}", flush=True)
+
+
 def page(javascript):
     """The value of an expression inside the app's page (debug builds allow it)."""
     pid = adb("shell", "pidof", APP).strip()
@@ -140,7 +154,7 @@ adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
 time.sleep(3)
 
 open_app()
-check("the app opens without internet", find("भाव कैलकुलेटर के बारे में", seconds=60) is not None)
+check("the app opens without internet, in English", find("About Bhav Calculator", seconds=60) is not None)
 check("there really is no internet", not has_internet())
 page("window.presses = []; document.addEventListener('backbutton', () => presses.push(Math.round(performance.now())))")
 # Notes the words the robot says, and how loud the sound that leaves the app is.
@@ -159,6 +173,10 @@ page("""(() => {
   };
 })()""")
 time.sleep(4)
+check("the opening ends by itself", page("!document.querySelector('[data-opening]')"))
+picture("1-start-english")
+tap("हिंदी में बदलें")
+check("the app changes to Hindi", find("भाव कैलकुलेटर के बारे में") is not None)
 picture("1-start")
 for key in ["4", "2", "आगे", "1", "0", "0"]:
     tap(key, exact=True)
@@ -219,6 +237,8 @@ for _ in range(3):
     pull("[data-robot]", 90, 0)
     pull("[data-robot]", -90, 0)
 picture("7-game")
+drawn = page("document.querySelector('[data-robot] [data-part=figure]').getAttribute('transform')")
+check(f"the robot runs with its basket: {drawn}", "NaN" not in drawn)
 check("the game runs to its end", find("खेल खत्म", seconds=60) is not None)
 tap("हिसाब पर लौटें", exact=True)
 check("after the game the answer is still there", find("2.381 किलो") is not None)
@@ -232,8 +252,16 @@ time.sleep(1)
 check("back twice: the app closes", not is_in_front())
 
 adb("shell", "am", "force-stop", APP)
-open_app()
-check("the rate is still there after a restart", find("₹42 / किलो", seconds=60) is not None)
+time.sleep(2)
+with film("opening", seconds=9):
+    open_app()
+check("Hindi and the rate are still there after a restart", find("₹42 / किलो", seconds=60) is not None)
+one, zero, clear = (find(key, exact=True) for key in ["1", "0", "साफ़"])
+with film("answer", seconds=12):
+    for x, y in [one, zero, zero]:
+        adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(6)
+    adb("shell", "input", "tap", *map(str, clear))
 
 crashes = adb("logcat", "-d", "-b", "crash")
 check("no crash", APP not in crashes)

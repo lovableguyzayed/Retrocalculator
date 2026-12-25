@@ -2,7 +2,8 @@
 
 A retro-themed quantity & price calculator with an animated robot assistant,
 sound effects, haptics, and weight/volume unit conversions. The robot says each
-answer aloud in Hindi or English. It also has a
+answer aloud in English or Hindi. The app starts in English; the button at the
+top changes to Hindi and the choice is remembered. It also has a
 robot to play with (tap the robot): it dances, can be bent at its joints,
 repeats what it hears, and has a small game. It is an offline-first single-page
 app, packaged for Android with Apache Cordova.
@@ -17,6 +18,9 @@ app, packaged for Android with Apache Cordova.
   by `src/voice.ts`, so it speaks offline on every phone. The words were spoken
   by the Kokoro-82M speech model (Apache-2.0), voices `hm_omega` (Hindi) and
   `hm_psi` (English), and cut out of whole phrases such as "नौ सौ रुपये में"
+- The small robot of the calculator, the game and the opening is one SVG
+  (`src/components/RobotFigure.tsx`). What it does with its body, one act for
+  every thing that happens in the app, is in `src/robotActs.ts`
 - Apache Cordova (Android) wrapper in `cordova/app/`
 
 ## Run locally (web)

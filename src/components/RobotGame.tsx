@@ -1,12 +1,14 @@
-import React, { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import Robot, { RobotState } from "./Robot";
+import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import RobotFigure, { Basket } from "./RobotFigure";
 import type { RetroSound } from "./LogicCalculation";
 import { useBackButton } from "../backButton";
 import type { Words } from "../language";
+import { BASKET, FIGURE, Pose, actAt, carry } from "../robotActs";
 import { loadSetting, saveSetting } from "../settings";
 
-// "Catch the goods": things fall, and the robot, moved by a finger, catches
-// them in its basket. It lies over the calculator, which stays as it was.
+// "Catch the goods": things fall, and the robot runs after the finger and
+// catches them in the basket in its hands. The game lies over the calculator,
+// which stays as it was.
 
 interface RobotGameProps {
   t: Words;
@@ -17,6 +19,7 @@ interface RobotGameProps {
 
 type Phase = 'ready' | 'playing' | 'paused' | 'over';
 type Kind = 'goods' | 'coin' | 'bomb';
+type Mood = 'calm' | 'ouch' | 'dancing';
 
 // x runs from 0 (left edge) to 1 (right edge), y from 0 (top) to 1 (basket).
 interface Item { id: number; kind: Kind; icon: string; x: number; y: number; settled: boolean }
@@ -34,11 +37,18 @@ const POINTS = { goods: 1, coin: 5 };
 const CATCH_DEPTH = 0.07; // how far below the rim a thing can still be caught
 const POP_SECONDS = 0.7;
 
+const ROBOT_REM = 7; // height of the robot
+const STRIDE = 200; // how far two steps go, in units of the drawing of the robot
+const FASTEST = 26; // of the legs, in radians a second
+
 const newGame = () => ({
   items: [] as Item[],
   pops: [] as Pop[],
-  robotX: 0.5,
+  robotX: 0.5, // the middle of the basket
   fingerX: 0.5,
+  side: 1, // 1 to the right, -1 to the left
+  speed: 0, // 0 to 1
+  stride: 0,
   score: 0,
   hearts: HEARTS,
   seconds: 0,
@@ -66,11 +76,11 @@ function nextItem(game: ReturnType<typeof newGame>): Item {
 }
 
 const Thing: React.FC<{ kind: Kind; icon: string }> = ({ kind, icon }) => {
-  if (kind === 'goods') return <i aria-hidden="true" className={`fas ${icon} text-4xl`}></i>;
+  if (kind === 'goods') return <i aria-hidden="true" className={`fas ${icon} text-3xl`}></i>;
   return (
     <span
       aria-hidden="true"
-      className={`w-10 h-10 rounded-full border-2 flex items-center justify-center text-xl font-black ${kind === 'coin' ? 'bg-yellow-400 border-yellow-100 text-yellow-900' : 'bg-red-600 border-red-300 text-black'}`}
+      className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-base font-black ${kind === 'coin' ? 'bg-yellow-400 border-yellow-100 text-yellow-900' : 'bg-red-600 border-red-300 text-black'}`}
     >
       {kind === 'coin' ? '₹' : <i className="fas fa-bomb"></i>}
     </span>
@@ -84,7 +94,7 @@ const RobotGame: React.FC<RobotGameProps> = ({ t, onClose, playRetroSound, trigg
   const [phase, setPhase] = useState<Phase>('ready');
   const [best, setBest] = useState(() => Number(loadSetting('best-score')) || 0);
   const [isRecord, setIsRecord] = useState(false);
-  const [mood, setMood] = useState<RobotState>('idle');
+  const [mood, setMood] = useState<Mood>('calm');
   const game = useRef(newGame());
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const fieldRef = useRef<HTMLDivElement>(null);
@@ -104,8 +114,8 @@ const RobotGame: React.FC<RobotGameProps> = ({ t, onClose, playRetroSound, trigg
   }, []);
 
   useEffect(() => {
-    if (mood !== 'glitching') return;
-    const timer = setTimeout(() => setMood('idle'), 800);
+    if (mood !== 'ouch') return;
+    const timer = setTimeout(() => setMood('calm'), 800);
     return () => clearTimeout(timer);
   }, [mood]);
 
@@ -117,7 +127,7 @@ const RobotGame: React.FC<RobotGameProps> = ({ t, onClose, playRetroSound, trigg
       saveSetting('best-score', String(score));
     }
     setIsRecord(record);
-    setMood(record ? 'dancing' : 'idle');
+    setMood(record ? 'dancing' : 'calm');
     playRetroSound(record ? 'success' : 'reset');
     setPhase('over');
   };
@@ -125,10 +135,23 @@ const RobotGame: React.FC<RobotGameProps> = ({ t, onClose, playRetroSound, trigg
   // Moves everything on by `passed` seconds.
   const step = (passed: number) => {
     const g = game.current;
-    const reach = robotRef.current!.offsetWidth / 2 / fieldRef.current!.clientWidth;
+    const unit = robotRef.current!.offsetHeight / FIGURE.height / fieldRef.current!.clientWidth;
+    const reach = (BASKET.width / 2 + 14) * unit; // a thing half over the edge falls in
     const fall = fallSeconds(g.seconds);
     g.seconds += passed;
-    g.robotX += (g.fingerX - g.robotX) * Math.min(1, passed * 20);
+
+    const way = (g.fingerX - g.robotX) * Math.min(1, passed * 14);
+    const speed = passed && Math.abs(way) / passed; // the first moment can have no length
+    g.robotX += way;
+    // It keeps running for a moment after the last touch.
+    g.speed = Math.max(Math.min(1, speed / 0.7), g.speed - passed * 3.5);
+    // It runs behind the basket. At rest beside the edge it stands on the inside,
+    // where all of it can be seen.
+    const outside = (BASKET.x + 50) * unit;
+    if (speed > 0.05) g.side = Math.sign(way);
+    else if (g.speed <= 0 && g.robotX < outside) g.side = -1;
+    else if (g.speed <= 0 && g.robotX > 1 - outside) g.side = 1;
+    g.stride += Math.min(FASTEST * passed, (Math.abs(way) / unit / STRIDE) * 2 * Math.PI + g.speed * 9 * passed);
 
     g.untilNext -= passed;
     if (g.untilNext <= 0) {
@@ -154,7 +177,7 @@ const RobotGame: React.FC<RobotGameProps> = ({ t, onClose, playRetroSound, trigg
         g.hearts--;
         playRetroSound('error');
         triggerHaptic('medium');
-        setMood('glitching');
+        setMood('ouch');
         if (isCaught) item.y = 2;
         if (g.hearts === 0) return;
       }
@@ -182,7 +205,7 @@ const RobotGame: React.FC<RobotGameProps> = ({ t, onClose, playRetroSound, trigg
   const start = () => {
     playRetroSound('confirm');
     game.current = newGame();
-    setMood('idle');
+    setMood('calm');
     setPhase('playing');
   };
 
@@ -191,6 +214,15 @@ const RobotGame: React.FC<RobotGameProps> = ({ t, onClose, playRetroSound, trigg
     const box = fieldRef.current!.getBoundingClientRect();
     game.current.fingerX = Math.min(0.9, Math.max(0.1, (e.clientX - box.left) / box.width));
   };
+
+  const poseAt = useRef((_seconds: number, _now: Pose): Pose => actAt('idle', 0, false));
+  poseAt.current = (seconds, now) => {
+    if (mood === 'dancing') return actAt('dancing', seconds, true);
+    const { side, speed, stride } = game.current;
+    const pose = carry(seconds, side, now.turn ?? side, phase === 'playing' ? speed : 0, stride);
+    return mood === 'ouch' ? { ...pose, head: 11 * Math.sin(seconds * 38) } : pose;
+  };
+  const robotPose = useCallback((seconds: number, now: Pose) => poseAt.current(seconds, now), []);
 
   const g = game.current;
 
@@ -230,7 +262,7 @@ const RobotGame: React.FC<RobotGameProps> = ({ t, onClose, playRetroSound, trigg
         className="relative flex-1 min-h-0 overflow-hidden touch-none bg-gradient-to-b from-bg-dark to-bg-card"
       >
         {/* From the top down to the rim of the basket */}
-        <div className="absolute inset-x-0 top-0 bottom-32 pointer-events-none">
+        <div className="absolute inset-x-0 top-0 pointer-events-none" style={{ bottom: `${ROBOT_REM * (1 - BASKET.rim / FIGURE.height)}rem` }}>
           {g.items.map(item => (
             <div key={item.id} data-thing={item.kind} className="absolute inset-0 will-change-transform" style={at(item.x, item.y)}>
               <div className="absolute -translate-x-1/2 -translate-y-1/2">
@@ -245,12 +277,14 @@ const RobotGame: React.FC<RobotGameProps> = ({ t, onClose, playRetroSound, trigg
           ))}
         </div>
 
-        <div className="absolute inset-x-0 bottom-0 h-32 pointer-events-none">
-          <div className="absolute inset-0 will-change-transform" style={at(g.robotX, 0)}>
-            <div ref={robotRef} data-robot className="absolute h-full w-24 -ml-12 pt-8">
-              <Robot state={mood} scale={0.42} className="w-24" />
-              <i aria-hidden="true" className="fas fa-basket-shopping absolute top-0 inset-x-0 text-center text-5xl text-accent"></i>
-            </div>
+        <div className="absolute inset-0 pointer-events-none will-change-transform" style={at(g.robotX, 0)}>
+          <div ref={robotRef} data-robot className="absolute bottom-0 -translate-x-1/2" style={{ height: `${ROBOT_REM}rem`, aspectRatio: `${FIGURE.width}/${FIGURE.height}` }}>
+            <RobotFigure
+              poseAt={robotPose}
+              face={mood === 'ouch' ? 'ouch' : 'happy'}
+              basket={mood === 'dancing' ? undefined : Basket}
+              className="w-full h-full"
+            />
           </div>
         </div>
 
